@@ -1,0 +1,46 @@
+name: Daily Blog Drafts (Kobalto)
+
+on:
+  schedule:
+    # 15:10 UTC = 12:10 America/Sao_Paulo
+    - cron: '10 15 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (gera tudo, mas não envia capa nem cria rascunhos)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  generate-drafts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm install --no-audit --no-fund
+
+      - name: Instalar Chromium (Playwright)
+        run: npx playwright install chromium --with-deps
+
+      - name: Verificar ffmpeg
+        run: ffmpeg -version | head -n 1
+
+      - name: Gerar 2 rascunhos do blog
+        run: npm run run:daily
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          KOBALTO_ADMIN_EMAIL: ${{ secrets.KOBALTO_ADMIN_EMAIL }}
+          KOBALTO_ADMIN_PASSWORD: ${{ secrets.KOBALTO_ADMIN_PASSWORD }}
+          KOBALTO_FIREBASE_API_KEY: ${{ secrets.KOBALTO_FIREBASE_API_KEY }}
+          KOBALTO_API_URL: https://api.kobalto.co
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}

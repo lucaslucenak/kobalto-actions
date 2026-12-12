@@ -1,0 +1,18 @@
+{
+  "name": "kobalto-actions",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automação diária (GitHub Actions) que cria 2 rascunhos do Blog Kobalto com capas WebP sem metadados.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "run:daily": "node src/index.js",
+    "test:cover": "node src/test-cover.js"
+  },
+  "dependencies": {
+    "imapflow": "^1.0.164",
+    "mailparser": "^3.7.1",
+    "playwright": "^1.49.0"
+  }
+}
