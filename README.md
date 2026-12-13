@@ -6,7 +6,7 @@ Automação diária (GitHub Actions, 100% gratuita) que publica **2 artigos no B
 
 1. Lê por IMAP o e-mail de pautas do dia (assunto com "Pautas" e "Kobalto") no Gmail.
 2. Conecta-se diretamente via `firebase-admin` (Service Accounts) ao Firebase do Blog e ao Storage Interno (`design-md/`) para consultar posts existentes e sortear 2 `DESIGN.MD`.
-3. Usa a **Gemini API** para escolher as 2 melhores pautas inéditas e escrever os artigos no padrão `kobalto-blog-writer`.
+3. Usa a **Gemini API** (curadoria + redação individual por artigo de 950 a 1.300 palavras) com auditoria automática AEO/GEO (100/100) no padrão `kobalto-blog-writer`.
 4. Renderiza a capa 1200×675 (headline + ícone do tema, na paleta do `DESIGN.MD`) com Playwright.
 5. Converte para **WebP sem metadados** (`ffmpeg -map_metadata -1`), envia ao Firebase Storage do Blog e publica os 2 posts (`status: "published"`) no Firestore, visíveis no blog e no painel `interno.kobalto.co`.
 
