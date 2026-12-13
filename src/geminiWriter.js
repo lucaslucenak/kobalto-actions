@@ -10,7 +10,7 @@ REGRAS DE ESCRITA (inegociáveis):
 - PROIBIDO: travessão (—), as palavras "mergulhar", "crucial", "vital", "robusto", "alavancar", "impulsionar", "revolucionário", "divisor de águas", "cenário em constante evolução", "é importante notar", "vale ressaltar", "em um mundo onde".
 - Title Tag (title) com no máximo 60 caracteres. excerpt (meta description) com 140 a 155 caracteres.
 - contentHtml: HTML semântico limpo (p, h2, h3, ul, ol, li, strong, blockquote, a). NÃO inclua <h1> nem metadados dentro do HTML.
-- Não invente dados: use apenas fatos da pauta ou confirmados por busca na web.
+- Não invente dados: use exclusivamente os fatos, números, datas e fontes trazidos no e-mail de pautas.
 `;
 
 function buildPrompt(pautasText, existingPosts) {
@@ -31,7 +31,7 @@ ${pautasText}
 
 TAREFA:
 1. Escolha as 2 MELHORES pautas do e-mail que NÃO repetem temas já publicados e têm maior impacto para empresários brasileiros.
-2. Confirme números e datas com pesquisa na web quando necessário.
+2. Use os fatos, números, datas e fontes da própria pauta (sem inventar estatísticas).
 3. Escreva os 2 artigos completos.
 4. Para cada artigo, defina a capa: "coverHeadlineLines" (3 ou 4 linhas curtas em CAIXA ALTA, português correto com acentos, derivadas do título), "coverHighlightIndex" (índice base 0 da linha que ficará em destaque) e "coverTheme" (um de: ${THEMES.join(', ')}).
 
@@ -55,17 +55,25 @@ async function writeArticles(pautasText, existingPosts) {
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+  const enableSearch = String(process.env.GEMINI_ENABLE_SEARCH || 'false').toLowerCase() === 'true';
+
+  const requestBody = {
+    contents: [{ role: 'user', parts: [{ text: buildPrompt(pautasText, existingPosts) }] }],
+    generationConfig: enableSearch
+      ? { temperature: 0.6 }
+      : { temperature: 0.6, responseMimeType: 'application/json' },
+  };
+  if (enableSearch) {
+    requestBody.tools = [{ google_search: {} }];
+  }
+
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: buildPrompt(pautasText, existingPosts) }] }],
-          tools: [{ google_search: {} }],
-          generationConfig: { temperature: 0.6 },
-        }),
+        body: JSON.stringify(requestBody),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${JSON.stringify(body.error || body)}`);
