@@ -39,8 +39,6 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          KOBALTO_ADMIN_EMAIL: ${{ secrets.KOBALTO_ADMIN_EMAIL }}
-          KOBALTO_ADMIN_PASSWORD: ${{ secrets.KOBALTO_ADMIN_PASSWORD }}
-          KOBALTO_FIREBASE_API_KEY: ${{ secrets.KOBALTO_FIREBASE_API_KEY }}
-          KOBALTO_API_URL: https://api.kobalto.co
+          FIREBASE_BLOG_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_BLOG_SERVICE_ACCOUNT }}
+          FIREBASE_INTERNAL_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_INTERNAL_SERVICE_ACCOUNT }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}

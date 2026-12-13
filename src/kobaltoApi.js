@@ -3,34 +3,16 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const { initializeApp, getApps, cert } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+const { getStorage } = require('firebase-admin/storage');
 
-const API_BASE = (process.env.KOBALTO_API_URL || 'https://api.kobalto.co').replace(/\/+$/, '');
+const BLOG_APP_NAME = 'blog';
+const INTERNAL_APP_NAME = 'internal';
 
-function requireEnv(name) {
-  const v = (process.env[name] || '').trim();
-  if (!v) throw new Error(`Variável de ambiente ${name} não configurada.`);
-  return v;
-}
-
-async function fetchJson(url, options = {}) {
-  const res = await fetch(url, options);
-  const text = await res.text();
-  let parsed = null;
-  try {
-    parsed = text ? JSON.parse(text) : null;
-  } catch {
-    parsed = text;
-  }
-  if (!res.ok) {
-    const raw =
-      (parsed && typeof parsed === 'object' && (parsed.message || parsed.error?.message || parsed.error)) ||
-      text ||
-      `HTTP ${res.status}`;
-    const msg = Array.isArray(raw) ? raw.join('; ') : typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
-    throw new Error(`Erro ${res.status} em ${url.split('?')[0]}: ${msg}`);
-  }
-  return parsed;
-}
+let blogFirestoreInstance = null;
+let blogBucketInstance = null;
+let internalBucketInstance = null;
 
 function normalize(s) {
   return String(s || '')
@@ -40,49 +22,130 @@ function normalize(s) {
     .trim();
 }
 
-function asList(data, key) {
-  if (Array.isArray(data)) return data;
-  return data?.[key] || data?.data || data?.items || [];
+function sanitizePayload(data) {
+  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
 }
 
-async function login() {
-  const email = requireEnv('KOBALTO_ADMIN_EMAIL');
-  const password = requireEnv('KOBALTO_ADMIN_PASSWORD');
-  const apiKey = requireEnv('KOBALTO_FIREBASE_API_KEY');
-  const res = await fetchJson(
-    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, returnSecureToken: true }),
-    },
-  );
-  if (!res?.idToken) throw new Error('Firebase Auth não retornou idToken.');
-  return res.idToken;
+function parseServiceAccount(envName) {
+  const raw = (process.env[envName] || '').trim();
+  if (!raw) {
+    throw new Error(`Variável de ambiente ${envName} não configurada.`);
+  }
+
+  let jsonText = null;
+  if (raw.startsWith('{')) {
+    jsonText = raw;
+  } else if (fs.existsSync(raw)) {
+    jsonText = fs.readFileSync(raw, 'utf8');
+  } else {
+    throw new Error(`${envName} deve conter o JSON da Service Account.`);
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error(`${envName} não contém um JSON válido de Service Account.`);
+  }
+
+  if (!parsed?.project_id || !parsed?.client_email || !parsed?.private_key) {
+    throw new Error(`${envName} está incompleto (project_id, client_email ou private_key ausente).`);
+  }
+
+  return {
+    projectId: parsed.project_id,
+    clientEmail: parsed.client_email,
+    privateKey: String(parsed.private_key).replace(/\\n/g, '\n'),
+  };
 }
 
-async function getExistingPosts(token) {
-  const data = await fetchJson(`${API_BASE}/api/blog/posts/all?pageSize=100`, {
-    headers: { Authorization: `Bearer ${token}` },
+function initFirebase() {
+  if (blogFirestoreInstance && blogBucketInstance && internalBucketInstance) {
+    return;
+  }
+
+  const apps = getApps();
+
+  let blogApp = apps.find((app) => app.name === BLOG_APP_NAME);
+  if (!blogApp) {
+    const blogCreds = parseServiceAccount('FIREBASE_BLOG_SERVICE_ACCOUNT');
+    const blogBucketName =
+      (process.env.FIREBASE_BLOG_STORAGE_BUCKET || '').trim() || 'kobalto-blog.firebasestorage.app';
+
+    blogApp = initializeApp(
+      {
+        credential: cert(blogCreds),
+        storageBucket: blogBucketName,
+      },
+      BLOG_APP_NAME,
+    );
+
+    const db = getFirestore(blogApp);
+    try {
+      db.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // Ignora se já configurado
+    }
+    blogFirestoreInstance = db;
+  } else {
+    blogFirestoreInstance = getFirestore(blogApp);
+  }
+  blogBucketInstance = getStorage(blogApp).bucket();
+
+  let internalApp = apps.find((app) => app.name === INTERNAL_APP_NAME);
+  if (!internalApp) {
+    const internalCreds = parseServiceAccount('FIREBASE_INTERNAL_SERVICE_ACCOUNT');
+    const internalBucketName =
+      (process.env.FIREBASE_INTERNAL_STORAGE_BUCKET || '').trim() || 'kobalto-time-tracker.firebasestorage.app';
+
+    internalApp = initializeApp(
+      {
+        credential: cert(internalCreds),
+        storageBucket: internalBucketName,
+      },
+      INTERNAL_APP_NAME,
+    );
+  }
+  internalBucketInstance = getStorage(internalApp).bucket();
+}
+
+function ensureInitialized() {
+  if (!blogFirestoreInstance || !blogBucketInstance || !internalBucketInstance) {
+    initFirebase();
+  }
+  return {
+    blogFirestore: blogFirestoreInstance,
+    blogBucket: blogBucketInstance,
+    internalBucket: internalBucketInstance,
+  };
+}
+
+async function getExistingPosts() {
+  const { blogFirestore } = ensureInitialized();
+  const snapshot = await blogFirestore.collection('posts').orderBy('createdAt', 'desc').limit(100).get();
+  return snapshot.docs.map((doc) => {
+    const p = doc.data() || {};
+    return {
+      title: p.title,
+      slug: p.slug,
+      status: p.status,
+      category: p.category,
+    };
   });
-  return asList(data, 'posts').map((p) => ({
-    title: p.title,
-    slug: p.slug,
-    status: p.status,
-    category: p.category,
-  }));
 }
 
-async function getRandomDesigns(token, count = 2) {
-  const listing = await fetchJson(`${API_BASE}/api/assets/storage/list?bucket=internal&prefix=design-md`, {
-    headers: { Authorization: `Bearer ${token}` },
+async function getRandomDesigns(count = 2) {
+  const { internalBucket } = ensureInitialized();
+  const [files] = await internalBucket.getFiles({ prefix: 'design-md/' });
+  const mdFiles = (files || []).filter((f) => {
+    if (!f?.name) return false;
+    const base = path.posix.basename(f.name);
+    return base.toLowerCase().endsWith('.md') && base !== '.keep';
   });
-  const files = (listing?.files || []).filter(
-    (f) => f?.name && f.name.toLowerCase().endsWith('.md') && f.name !== '.keep',
-  );
-  if (files.length === 0) throw new Error('Nenhum .md encontrado em design-md.');
 
-  const shuffled = [...files];
+  if (mdFiles.length === 0) throw new Error('Nenhum .md encontrado em design-md/.');
+
+  const shuffled = [...mdFiles];
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = crypto.randomInt(0, i + 1);
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
@@ -90,19 +153,22 @@ async function getRandomDesigns(token, count = 2) {
 
   const picked = shuffled.slice(0, Math.min(count, shuffled.length));
   const out = [];
-  for (const f of picked) {
-    const url = f.signedReadUrl || f.publicUrl;
-    if (!url) throw new Error(`Sem URL de leitura para ${f.name}.`);
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Falha ao baixar ${f.name}: HTTP ${res.status}`);
-    out.push({ name: f.name, path: f.path, content: await res.text() });
+  for (const file of picked) {
+    const [buf] = await file.download();
+    out.push({
+      name: path.posix.basename(file.name),
+      path: file.name,
+      content: buf.toString('utf8'),
+    });
   }
+
   // Se houver menos arquivos que o necessário, repete circularmente.
   while (out.length < count) out.push(out[out.length % picked.length]);
   return out;
 }
 
-async function uploadCoverWebp(token, inputPath, slug) {
+async function uploadCoverWebp(inputPath, slug) {
+  const { blogBucket } = ensureInitialized();
   const safeSlug =
     normalize(slug)
       .replace(/[^a-z0-9-]+/g, '-')
@@ -133,33 +199,36 @@ async function uploadCoverWebp(token, inputPath, slug) {
     );
 
     const buffer = fs.readFileSync(tempWebp);
-    const signed = await fetchJson(`${API_BASE}/api/blog/upload-url`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileName: `${safeSlug}.webp`, contentType: 'image/webp', folderName: safeSlug }),
-    });
-    if (!signed?.uploadUrl || !signed?.publicUrl) throw new Error('API não retornou uploadUrl/publicUrl.');
+    const filePath = `blog/posts/${safeSlug}/${Date.now()}-${safeSlug}.webp`;
 
-    const put = await fetch(signed.uploadUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'image/webp', 'Content-Length': String(buffer.length) },
-      body: buffer,
+    await blogBucket.file(filePath).save(buffer, {
+      resumable: false,
+      contentType: 'image/webp',
+      metadata: {
+        contentType: 'image/webp',
+        cacheControl: 'public, max-age=31536000',
+      },
     });
-    if (!put.ok) throw new Error(`Falha no upload PUT (${put.status}): ${await put.text()}`);
 
-    return { publicUrl: signed.publicUrl, sizeBytes: buffer.length };
+    const publicUrl = `https://firebasestorage.googleapis.com/v0/b/${blogBucket.name}/o/${encodeURIComponent(
+      filePath,
+    )}?alt=media`;
+
+    return { publicUrl, sizeBytes: buffer.length };
   } finally {
     if (fs.existsSync(tempWebp)) fs.unlinkSync(tempWebp);
   }
 }
 
-async function createDraft(token, payload) {
-  const [catsData, authorsData] = await Promise.all([
-    fetchJson(`${API_BASE}/api/blog/categories`),
-    fetchJson(`${API_BASE}/api/blog/authors`),
+async function createDraft(payload) {
+  const { blogFirestore } = ensureInitialized();
+  const [catsSnap, authorsSnap] = await Promise.all([
+    blogFirestore.collection('categories').get(),
+    blogFirestore.collection('authors').get(),
   ]);
-  const categories = asList(catsData, 'categories');
-  const authors = asList(authorsData, 'authors');
+
+  const categories = catsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  const authors = authorsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
 
   const target = normalize(payload.category || 'noticias');
   const cat =
@@ -169,7 +238,8 @@ async function createDraft(token, payload) {
   const author =
     authors.find((a) => normalize(a.name) === 'lucas lucena' || normalize(a.slug) === 'lucas-lucena') || authors[0];
 
-  const dto = {
+  const now = new Date();
+  const postPayload = sanitizePayload({
     title: String(payload.title).trim(),
     slug: String(payload.slug).trim(),
     status: 'draft',
@@ -186,14 +256,12 @@ async function createDraft(token, payload) {
     featuredHighlights: false,
     tags: Array.isArray(payload.tags) ? payload.tags : [],
     published: false,
-  };
-
-  const created = await fetchJson(`${API_BASE}/api/blog/posts`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(dto),
+    createdAt: now,
+    updatedAt: now,
   });
-  return { id: created?.id || created?.data?.id || null, ...dto };
+
+  const docRef = await blogFirestore.collection('posts').add(postPayload);
+  return { id: docRef.id, ...postPayload };
 }
 
-module.exports = { login, getExistingPosts, getRandomDesigns, uploadCoverWebp, createDraft };
+module.exports = { initFirebase, getExistingPosts, getRandomDesigns, uploadCoverWebp, createDraft };

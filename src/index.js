@@ -15,8 +15,8 @@ async function main() {
   }
   console.log(`E-mail de pautas encontrado: "${email.subject}" (${email.date})`);
 
-  const token = await api.login();
-  const [existing, designs] = await Promise.all([api.getExistingPosts(token), api.getRandomDesigns(token, 2)]);
+  api.initFirebase();
+  const [existing, designs] = await Promise.all([api.getExistingPosts(), api.getRandomDesigns(2)]);
   console.log(`Posts existentes: ${existing.length} | DESIGN.MD sorteados: ${designs.map((d) => d.name).join(', ')}`);
 
   const articles = await writeArticles(email.text, existing);
@@ -44,10 +44,10 @@ async function main() {
       continue;
     }
 
-    const uploaded = await api.uploadCoverWebp(token, cover.path, art.slug);
+    const uploaded = await api.uploadCoverWebp(cover.path, art.slug);
     console.log(`Capa WebP enviada (${uploaded.sizeBytes} bytes): ${uploaded.publicUrl}`);
 
-    const draft = await api.createDraft(token, { ...art, coverImageUrl: uploaded.publicUrl });
+    const draft = await api.createDraft({ ...art, coverImageUrl: uploaded.publicUrl });
     console.log(`Rascunho criado: id=${draft.id} status=${draft.status}`);
     results.push({ id: draft.id, title: art.title, slug: art.slug, design: design.name, cover: uploaded.publicUrl });
   }

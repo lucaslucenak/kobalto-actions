@@ -5,10 +5,10 @@ Automação diária (GitHub Actions, 100% gratuita) que cria **2 rascunhos do Bl
 ## Como funciona
 
 1. Lê por IMAP o e-mail de pautas do dia (assunto com "Pautas" e "Kobalto") no Gmail.
-2. Faz login no Firebase Auth Interno e consulta a `api.kobalto.co` (posts existentes + 2 `DESIGN.MD` sorteados da pasta `design-md`).
+2. Conecta-se diretamente via `firebase-admin` (Service Accounts) ao Firebase do Blog e ao Storage Interno (`design-md/`) para consultar posts existentes e sortear 2 `DESIGN.MD`.
 3. Usa a **Gemini API** (com busca na web) para escolher as 2 melhores pautas inéditas e escrever os artigos no padrão `kobalto-blog-writer`.
 4. Renderiza a capa 1200×675 (headline + ícone do tema, na paleta do `DESIGN.MD`) com Playwright.
-5. Converte para **WebP sem metadados** (`ffmpeg -map_metadata -1`), envia ao Storage e cria os 2 posts como `draft` no painel `interno.kobalto.co`.
+5. Converte para **WebP sem metadados** (`ffmpeg -map_metadata -1`), envia ao Firebase Storage do Blog e cria os 2 posts como `draft` no Firestore, visíveis no painel `interno.kobalto.co`.
 
 ## GitHub Secrets (Settings > Secrets and variables > Actions)
 
@@ -17,9 +17,8 @@ Automação diária (GitHub Actions, 100% gratuita) que cria **2 rascunhos do Bl
 | `GEMINI_API_KEY` | Chave gratuita do Google AI Studio |
 | `GMAIL_USER` | `lucas.lucenak@gmail.com` |
 | `GMAIL_APP_PASSWORD` | Senha de App do Google (16 letras, sem espaços) |
-| `KOBALTO_ADMIN_EMAIL` | E-mail de login do `interno.kobalto.co` |
-| `KOBALTO_ADMIN_PASSWORD` | Senha de login do `interno.kobalto.co` |
-| `KOBALTO_FIREBASE_API_KEY` | `VITE_PUBLIC_FIREBASE_INTERNAL_API_KEY` (projeto interno) |
+| `FIREBASE_BLOG_SERVICE_ACCOUNT` | JSON da Service Account do projeto Firebase Blog (`kobalto-blog`) |
+| `FIREBASE_INTERNAL_SERVICE_ACCOUNT` | JSON da Service Account do projeto Firebase Interno (`kobalto-time-tracker`) |
 
 ## Gerar a Senha de App do Gmail
 

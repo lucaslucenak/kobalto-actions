@@ -11,6 +11,7 @@
     "test:cover": "node src/test-cover.js"
   },
   "dependencies": {
+    "firebase-admin": "^14.6.0",
     "imapflow": "^1.0.164",
     "mailparser": "^3.7.1",
     "playwright": "^1.49.0"
