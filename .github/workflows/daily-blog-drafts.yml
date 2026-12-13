@@ -1,4 +1,4 @@
-name: Daily Blog Drafts (Kobalto)
+name: Daily Blog Posts (Kobalto)
 
 on:
   schedule:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry run (gera tudo, mas não envia capa nem cria rascunhos)'
+        description: 'Dry run (gera tudo, mas não envia capa nem publica posts)'
         required: false
         default: false
         type: boolean
@@ -33,7 +33,7 @@ jobs:
       - name: Verificar ffmpeg
         run: ffmpeg -version | head -n 1
 
-      - name: Gerar 2 rascunhos do blog
+      - name: Publicar 2 posts no blog
         run: npm run run:daily
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

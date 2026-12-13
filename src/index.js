@@ -10,7 +10,7 @@ async function main() {
 
   const email = await readLatestPautasEmail();
   if (!email) {
-    console.log('Nenhum e-mail de pautas encontrado nas últimas 48h. Encerrando sem criar rascunhos.');
+    console.log('Nenhum e-mail de pautas encontrado nas últimas 48h. Encerrando sem publicar posts.');
     return;
   }
   console.log(`E-mail de pautas encontrado: "${email.subject}" (${email.date})`);
@@ -39,7 +39,7 @@ async function main() {
     console.log(`Capa renderizada: ${cover.path}`);
 
     if (DRY_RUN) {
-      console.log('DRY_RUN: pulando upload e criação do rascunho.');
+      console.log('DRY_RUN: pulando upload e publicação do post.');
       results.push({ title: art.title, slug: art.slug, dryRun: true });
       continue;
     }
@@ -47,9 +47,9 @@ async function main() {
     const uploaded = await api.uploadCoverWebp(cover.path, art.slug);
     console.log(`Capa WebP enviada (${uploaded.sizeBytes} bytes): ${uploaded.publicUrl}`);
 
-    const draft = await api.createDraft({ ...art, coverImageUrl: uploaded.publicUrl });
-    console.log(`Rascunho criado: id=${draft.id} status=${draft.status}`);
-    results.push({ id: draft.id, title: art.title, slug: art.slug, design: design.name, cover: uploaded.publicUrl });
+    const post = await api.createPost({ ...art, coverImageUrl: uploaded.publicUrl });
+    console.log(`Post publicado: id=${post.id} status=${post.status} | https://blog.kobalto.co/posts/${post.slug}`);
+    results.push({ id: post.id, title: art.title, slug: art.slug, status: post.status, design: design.name, cover: uploaded.publicUrl });
   }
 
   console.log('\nResumo final:');

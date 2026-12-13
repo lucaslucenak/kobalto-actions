@@ -220,7 +220,21 @@ async function uploadCoverWebp(inputPath, slug) {
   }
 }
 
-async function createDraft(payload) {
+function estimateReadingTime(content) {
+  if (!content) return '2 min de leitura';
+  const imageCount = (content.match(/<img\b[^>]*>/gi) || []).length;
+  const tableCount = (content.match(/<table\b[^>]*>/gi) || []).length;
+  const plainText = content
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .trim();
+  const words = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
+  const totalSeconds = (words / 120) * 60 + imageCount * 12 + tableCount * 20;
+  const minutes = Math.max(1, Math.ceil(totalSeconds / 60));
+  return `${minutes} min de leitura`;
+}
+
+async function createPost(payload) {
   const { blogFirestore } = ensureInitialized();
   const [catsSnap, authorsSnap] = await Promise.all([
     blogFirestore.collection('categories').get(),
@@ -239,23 +253,29 @@ async function createDraft(payload) {
     authors.find((a) => normalize(a.name) === 'lucas lucena' || normalize(a.slug) === 'lucas-lucena') || authors[0];
 
   const now = new Date();
+  const status = payload.status || (process.env.POST_STATUS === 'draft' ? 'draft' : 'published');
+  const isPublished = status === 'published';
+  const contentHtml = String(payload.contentHtml || '');
+
   const postPayload = sanitizePayload({
     title: String(payload.title).trim(),
     slug: String(payload.slug).trim(),
-    status: 'draft',
+    status,
     author: author?.name || 'Lucas Lucena',
     authorSlug: author?.slug || 'lucas-lucena',
     authorId: author?.id,
     category: cat?.name || payload.category || 'Notícias',
     categoryId: cat?.id,
     excerpt: String(payload.excerpt || '').trim(),
-    content: String(payload.contentHtml),
+    content: contentHtml,
     coverImage: payload.coverImageUrl || '',
     coverImageUrl: payload.coverImageUrl || '',
     featuredSidebar: false,
     featuredHighlights: false,
+    readingTime: estimateReadingTime(contentHtml),
     tags: Array.isArray(payload.tags) ? payload.tags : [],
-    published: false,
+    published: isPublished,
+    publishedAt: isPublished ? now : undefined,
     createdAt: now,
     updatedAt: now,
   });
@@ -264,4 +284,11 @@ async function createDraft(payload) {
   return { id: docRef.id, ...postPayload };
 }
 
-module.exports = { initFirebase, getExistingPosts, getRandomDesigns, uploadCoverWebp, createDraft };
+module.exports = {
+  initFirebase,
+  getExistingPosts,
+  getRandomDesigns,
+  uploadCoverWebp,
+  createPost,
+  createDraft: createPost,
+};

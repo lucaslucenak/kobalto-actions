@@ -1,6 +1,6 @@
 # kobalto-actions
 
-Automação diária (GitHub Actions, 100% gratuita) que cria **2 rascunhos do Blog Kobalto** todo dia às **12:10 (Brasília)**, mesmo com o computador desligado.
+Automação diária (GitHub Actions, 100% gratuita) que publica **2 artigos no Blog Kobalto** todo dia às **12:10 (Brasília)**, mesmo com o computador desligado.
 
 ## Como funciona
 
@@ -8,7 +8,7 @@ Automação diária (GitHub Actions, 100% gratuita) que cria **2 rascunhos do Bl
 2. Conecta-se diretamente via `firebase-admin` (Service Accounts) ao Firebase do Blog e ao Storage Interno (`design-md/`) para consultar posts existentes e sortear 2 `DESIGN.MD`.
 3. Usa a **Gemini API** (com busca na web) para escolher as 2 melhores pautas inéditas e escrever os artigos no padrão `kobalto-blog-writer`.
 4. Renderiza a capa 1200×675 (headline + ícone do tema, na paleta do `DESIGN.MD`) com Playwright.
-5. Converte para **WebP sem metadados** (`ffmpeg -map_metadata -1`), envia ao Firebase Storage do Blog e cria os 2 posts como `draft` no Firestore, visíveis no painel `interno.kobalto.co`.
+5. Converte para **WebP sem metadados** (`ffmpeg -map_metadata -1`), envia ao Firebase Storage do Blog e publica os 2 posts (`status: "published"`) no Firestore, visíveis no blog e no painel `interno.kobalto.co`.
 
 ## GitHub Secrets (Settings > Secrets and variables > Actions)
 
@@ -28,7 +28,7 @@ Automação diária (GitHub Actions, 100% gratuita) que cria **2 rascunhos do Bl
 
 ## Testar manualmente
 
-`Actions` > `Daily Blog Drafts (Kobalto)` > `Run workflow`. Marque `dry_run` para gerar tudo sem enviar capas nem criar rascunhos.
+`Actions` > `Daily Blog Posts (Kobalto)` > `Run workflow`. Marque `dry_run` para gerar tudo sem enviar capas nem publicar posts.
 
 ## Testar a capa localmente
 
