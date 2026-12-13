@@ -30,8 +30,11 @@ jobs:
       - name: Instalar Chromium (Playwright)
         run: npx playwright install chromium --with-deps
 
-      - name: Verificar ffmpeg
-        run: ffmpeg -version | head -n 1
+      - name: Instalar ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -n 1
 
       - name: Publicar 2 posts no blog
         run: npm run run:daily
