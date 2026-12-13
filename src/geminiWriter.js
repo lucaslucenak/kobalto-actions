@@ -52,8 +52,11 @@ function extractJson(text) {
 async function writeArticles(pautasText, existingPosts) {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) throw new Error('GEMINI_API_KEY não configurada.');
-  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const envModel = (process.env.GEMINI_MODEL || '').trim();
+  const models = Array.from(
+    new Set([envModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'].filter(Boolean)),
+  );
 
   const enableSearch = String(process.env.GEMINI_ENABLE_SEARCH || 'false').toLowerCase() === 'true';
 
@@ -68,23 +71,37 @@ async function writeArticles(pautasText, existingPosts) {
   }
 
   let lastError;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${JSON.stringify(body.error || body)}`);
-      const text = (body.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-      const articles = extractJson(text);
-      if (!Array.isArray(articles) || articles.length < 2) throw new Error('Gemini retornou menos de 2 artigos.');
-      return articles.slice(0, 2).map(sanitizeArticle);
-    } catch (err) {
-      lastError = err;
-      console.warn(`[gemini] tentativa ${attempt} falhou: ${err.message}`);
-      await new Promise((r) => setTimeout(r, 4000 * attempt));
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody),
+        });
+        const body = await res.json();
+        if (!res.ok) {
+          const err = new Error(`Gemini HTTP ${res.status} (${model}): ${JSON.stringify(body.error || body)}`);
+          err.status = res.status;
+          throw err;
+        }
+        const text = (body.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+        const articles = extractJson(text);
+        if (!Array.isArray(articles) || articles.length < 2) throw new Error('Gemini retornou menos de 2 artigos.');
+        console.log(`[gemini] artigos gerados com sucesso usando ${model}`);
+        return articles.slice(0, 2).map(sanitizeArticle);
+      } catch (err) {
+        lastError = err;
+        console.warn(`[gemini] ${model} tentativa ${attempt} falhou: ${err.message}`);
+        if (err.status === 404) {
+          break;
+        }
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 10000));
+        }
+      }
     }
   }
   throw lastError;
