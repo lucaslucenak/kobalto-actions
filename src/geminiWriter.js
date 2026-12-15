@@ -146,7 +146,7 @@ async function callGeminiJson(prompt, { temperature = 0.6, maxOutputTokens = 819
 
   const envModel = (process.env.GEMINI_MODEL || '').trim();
   const models = Array.from(
-    new Set([envModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'].filter(Boolean)),
+    new Set([envModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].filter(Boolean)),
   );
 
   const enableSearch = String(process.env.GEMINI_ENABLE_SEARCH || 'false').toLowerCase() === 'true';
@@ -165,7 +165,7 @@ async function callGeminiJson(prompt, { temperature = 0.6, maxOutputTokens = 819
   for (const model of models) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const res = await fetch(url, {
           method: 'POST',
@@ -178,7 +178,11 @@ async function callGeminiJson(prompt, { temperature = 0.6, maxOutputTokens = 819
           err.status = res.status;
           throw err;
         }
-        const text = (body.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+        const candidate = body.candidates?.[0];
+        if (candidate?.finishReason === 'MAX_TOKENS') {
+          throw new Error(`Resposta do Gemini (${model}) truncada em MAX_TOKENS.`);
+        }
+        const text = (candidate?.content?.parts || []).map((p) => p.text || '').join('');
         const parsed = extractJson(text);
         return { data: parsed, model };
       } catch (err) {
@@ -187,8 +191,8 @@ async function callGeminiJson(prompt, { temperature = 0.6, maxOutputTokens = 819
         if (err.status === 404) {
           break;
         }
-        if (attempt < 2) {
-          await new Promise((r) => setTimeout(r, 10000));
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, 10000 * attempt));
         }
       }
     }
@@ -216,22 +220,22 @@ E-MAIL DE PAUTAS DO DIA:
 ${pautasText}
 """
 
-Para cada uma das 2 pautas escolhidas, copie INTEGRALMENTE todos os fatos, números, datas, fontes, links, cenários e ângulos fornecidos no e-mail para o campo "rawBrief" (não resuma nem descarte números).
+Não copie o texto das pautas no JSON: devolva apenas os identificadores leves das 2 pautas escolhidas.
 
 RESPONDA APENAS com um JSON válido no formato de objeto:
 {
   "selected": [
     {
+      "pautaNumber": 1,
       "topicTitle": "Título/tema central da pauta 1",
       "targetKeyword": "palavra-chave principal de busca no Google para empresários",
-      "category": "uma de: Notícias, Performance, Relacionamento, Black Friday, TikTok",
-      "rawBrief": "todos os fatos, números, fontes, links e contexto desta pauta preservados na íntegra"
+      "category": "uma de: Notícias, Performance, Relacionamento, Black Friday, TikTok"
     },
     {
-      "topicTitle": "...",
+      "pautaNumber": 2,
+      "topicTitle": "Título/tema central da pauta 2",
       "targetKeyword": "...",
-      "category": "...",
-      "rawBrief": "..."
+      "category": "..."
     }
   ]
 }
@@ -246,19 +250,21 @@ RESPONDA APENAS com um JSON válido no formato de objeto:
   return list.slice(0, 2);
 }
 
-function buildArticlePrompt(pauta, existingPosts) {
+function buildArticlePrompt(pauta, pautasText, existingPosts) {
+  const pautaRef = pauta.pautaNumber ? `Pauta #${pauta.pautaNumber} — ${pauta.topicTitle}` : pauta.topicTitle;
   return `${SYSTEM_RULES}
 
 POSTS EXISTENTES NO BLOG (use de 1 a 3 links reais desta lista como links internos em texto âncora natural):
 ${formatExistingPosts(existingPosts) || '(nenhum)'}
 
-PAUTA SELECIONADA E DOSSIÊ COMPLETO:
-- Tema: ${pauta.topicTitle}
+PAUTA SELECIONADA PARA ESTE ARTIGO:
+- Referência no e-mail: ${pautaRef}
 - Palavra-chave alvo (SEO): ${pauta.targetKeyword}
 - Categoria sugerida: ${pauta.category}
-- Dados completos da pauta:
+
+E-MAIL COMPLETO DE PAUTAS DO DIA (localize a pauta selecionada acima e extraia INTEGRALMENTE todos os fatos, números, datas, cenários, dúvidas e fontes dela):
 """
-${pauta.rawBrief}
+${pautasText}
 """
 
 ESPECIFICAÇÕES OBRIGATÓRIAS DO ARTIGO (SEO + AIO + GEO):
@@ -289,15 +295,16 @@ RESPONDA APENAS com 1 objeto JSON válido:
 `;
 }
 
-function buildExpansionPrompt(article, pauta, existingPosts, audit) {
+function buildExpansionPrompt(article, pauta, pautasText, existingPosts, audit) {
+  const pautaRef = pauta.pautaNumber ? `Pauta #${pauta.pautaNumber} — ${pauta.topicTitle}` : pauta.topicTitle;
   return `${SYSTEM_RULES}
 
 POSTS EXISTENTES (para links internos válidos):
 ${formatExistingPosts(existingPosts) || '(nenhum)'}
 
-PAUTA ORIGINAL (não invente estatísticas fora dela):
+PAUTA SELECIONADA (${pautaRef}) NO E-MAIL ORIGINAL (não invente estatísticas fora dela):
 """
-${pauta.rawBrief}
+${pautasText}
 """
 
 RASCUNHO ATUAL (nota AEO/GEO: ${audit.score}/100 | palavras: ${audit.wordCount}):
@@ -311,7 +318,7 @@ ${article.contentHtml}
 PROBLEMAS DETECTADOS NA AUDITORIA AUTOMÁTICA QUE DEVEM SER 100% RESOLVIDOS:
 ${audit.issues.map((issue, idx) => `${idx + 1}. ${issue}`).join('\n')}
 
-REESCREVA E ENRIQUEÇA o artigo preservando o tema, a linha editorial e os fatos da pauta, corrigindo TODOS os pontos acima e garantindo:
+REESCREVA E ENRIQUEÇA o artigo preservando o tema, a linha editorial e os fatos da pauta selecionada, corrigindo TODOS os pontos acima e garantindo:
 - Entre 950 e 1.300 palavras úteis (sem enchimento de linguiça).
 - 1º parágrafo <p> entre 45 e 75 palavras respondendo diretamente ao título.
 - Pelo menos 4 subtítulos <h2>/<h3>, com pelo menos 2 perguntas terminadas em ?.
@@ -324,8 +331,8 @@ RESPONDA APENAS com 1 objeto JSON válido completo:
 `;
 }
 
-async function writeSingleArticle(pauta, existingPosts) {
-  const { data, model } = await callGeminiJson(buildArticlePrompt(pauta, existingPosts), {
+async function writeSingleArticle(pauta, pautasText, existingPosts) {
+  const { data, model } = await callGeminiJson(buildArticlePrompt(pauta, pautasText, existingPosts), {
     temperature: 0.65,
     maxOutputTokens: 8192,
   });
@@ -339,7 +346,7 @@ async function writeSingleArticle(pauta, existingPosts) {
       `[gemini] acionando expansão/revisão automática (${audit.issues.length} ajuste(s)): ${audit.issues.join(' | ')}`,
     );
     const { data: refinedRaw, model: refinedModel } = await callGeminiJson(
-      buildExpansionPrompt(article, pauta, existingPosts, audit),
+      buildExpansionPrompt(article, pauta, pautasText, existingPosts, audit),
       { temperature: 0.55, maxOutputTokens: 8192 },
     );
     const refined = sanitizeArticle(refinedRaw);
@@ -364,7 +371,7 @@ async function writeArticles(pautasText, existingPosts) {
   const selectedPautas = await selectTopTwoPautas(pautasText, existingPosts);
   const articles = [];
   for (const pauta of selectedPautas) {
-    const article = await writeSingleArticle(pauta, existingPosts);
+    const article = await writeSingleArticle(pauta, pautasText, existingPosts);
     articles.push(article);
   }
   return articles;
