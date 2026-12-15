@@ -1,7 +1,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { chromium } = require('playwright');
 
 const FALLBACK = { bg: '#0b0e11', primary: '#fcd535', ink: '#ffffff', onPrimary: '#181a20', accent: '#0ecb81' };
 
@@ -42,6 +41,137 @@ function extractPalette(markdown) {
   const accent =
     first(['trading-up', 'accent-turquoise', 'info', 'primary-on-dark', 'secondary', 'accent']) || FALLBACK.accent;
   return { bg, primary, ink, onPrimary: safeOnPrimary, accent, dark };
+}
+
+function summarizeDesignMarkdown(designName, designMarkdown) {
+  const palette = extractPalette(designMarkdown);
+  const cleanExcerpt = String(designMarkdown || '')
+    .replace(/\r/g, '')
+    .trim()
+    .slice(0, 1200);
+
+  return {
+    palette,
+    summary: `Estilo sorteado: ${designName || 'Editorial Kobalto'}
+Paleta extraída: fundo ${palette.bg}, primária ${palette.primary}, texto ${palette.ink}, destaque ${palette.accent}.
+Referência DESIGN.MD:
+${cleanExcerpt || '(use alto contraste editorial moderno)'}`,
+  };
+}
+
+function buildCoverImagePrompt({ title, category, lines, highlightIndex, theme, designName, designMarkdown }) {
+  const headlineLines = (Array.isArray(lines) && lines.length > 0 ? lines : [title || 'KOBALTO'])
+    .map((l) => String(l || '').toUpperCase().trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  const safeHighlightIdx =
+    Number.isInteger(highlightIndex) && highlightIndex >= 0 && highlightIndex < headlineLines.length
+      ? highlightIndex
+      : Math.min(1, headlineLines.length - 1);
+  const highlightedLine = headlineLines[safeHighlightIdx] || headlineLines[0];
+  const { summary } = summarizeDesignMarkdown(designName, designMarkdown);
+
+  return `Crie uma capa editorial de blog em formato widescreen 16:9 de altíssimo impacto visual para a agência Kobalto (Brasil).
+
+TEMA DO ARTIGO:
+- Título: ${title || headlineLines.join(' ')}
+- Categoria: ${category || 'Notícias'}
+- Assunto visual (tema): ${theme || 'retail'}
+
+TEXTO OBRIGATÓRIO NA CAPA (à esquerda, tipografia display bold em CAIXA ALTA, português 100% correto com todos os acentos e cedilhas exatamente como escrito abaixo, leitura imediata mesmo em miniatura):
+${headlineLines.map((line, i) => `Linha ${i + 1}${i === safeHighlightIdx ? ' [DESTAQUE EM PILL/FAIXA CONTRASTANTE]' : ''}: "${line}"`).join('\n')}
+
+Linha em destaque visual: "${highlightedLine}" (dentro de uma faixa ou pill arredondada contrastante usando a cor primária/destaque da paleta).
+
+ILUSTRAÇÃO / ELEMENTOS VISUAIS (à direita, equilibrando a composição sem cobrir o texto):
+- Ilustração editorial moderna, estilo sticker vetorial/UI 2.5D nítido e limpo diretamente relacionada ao assunto "${title || theme}" (ex.: interface de smartphone, notificações, ícones de carrinho/loja, gráficos de margem, Pix, WhatsApp, selos ou elementos visuais concretos do tema).
+- Inclua detalhes sutis de profundidade (textura leve, brilho suave ou grid discreto conforme o DESIGN.MD), sem poluir a legibilidade.
+
+DIRETRIZES VISUAIS DO DESIGN.MD SORTEADO:
+${summary}
+
+REGRAS CRÍTICAS:
+- NÃO invente nem altere nenhuma palavra da headline; respeite acentos (Á, É, Í, Ó, Ú, Ã, Õ, Ç, Ê, Ô).
+- NÃO coloque marcas d'água, assinaturas, logos aleatórios ou fotos genéricas de pessoas em escritório/aperto de mão.
+- Composição limpa, margens respirando bem, contraste forte entre texto e fundo.`;
+}
+
+async function generateCoverWithNanoBanana(params) {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) throw new Error('GEMINI_API_KEY não configurada para geração de capa.');
+
+  const envModel = (process.env.GEMINI_IMAGE_MODEL || '').trim();
+  const models = Array.from(
+    new Set([envModel, 'gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image'].filter(Boolean)),
+  );
+
+  const prompt = buildCoverImagePrompt(params);
+  const requestBody = {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseModalities: ['TEXT', 'IMAGE'],
+      imageConfig: {
+        aspectRatio: '16:9',
+        imageSize: '1K',
+      },
+    },
+  };
+
+  let lastError;
+  let sawBillingError = false;
+
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody),
+        });
+        const body = await res.json();
+        if (!res.ok) {
+          const err = new Error(`Gemini Image HTTP ${res.status} (${model}): ${JSON.stringify(body.error || body)}`);
+          err.status = res.status;
+          if (res.status === 403 || res.status === 429) sawBillingError = true;
+          throw err;
+        }
+
+        const parts = body.candidates?.[0]?.content?.parts || [];
+        const imagePart = parts.find((p) => (p.inlineData || p.inline_data)?.data);
+        const inline = imagePart?.inlineData || imagePart?.inline_data;
+        if (!inline?.data) {
+          throw new Error(`Modelo ${model} não retornou imagem inlineData.`);
+        }
+
+        const mimeType = inline.mimeType || inline.mime_type || 'image/png';
+        const ext = mimeType.includes('jpeg') || mimeType.includes('jpg') ? '.jpg' : '.png';
+        const target =
+          params.outPath ||
+          path.join(os.tmpdir(), `kobalto-cover-${Date.now()}-${Math.random().toString(36).slice(2, 7)}${ext}`);
+
+        fs.writeFileSync(target, Buffer.from(inline.data, 'base64'));
+        return { path: target, model, mimeType, palette: extractPalette(params.designMarkdown) };
+      } catch (err) {
+        lastError = err;
+        console.warn(`[cover] ${model} tentativa ${attempt} falhou: ${err.message}`);
+        if (err.status === 404) {
+          break;
+        }
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, 10000 * attempt));
+        }
+      }
+    }
+  }
+
+  if (sawBillingError) {
+    throw new Error(
+      `${lastError.message} — Dica: os modelos Nano Banana (gemini-3.1-flash-lite-image) exigem conta de faturamento (Billing) ativa no Google AI Studio (~US$ 0,033 por imagem).`,
+    );
+  }
+  throw lastError;
 }
 
 const ICONS = {
@@ -112,7 +242,8 @@ function buildHtml({ lines, highlightIndex, theme, palette }) {
 </div></body></html>`;
 }
 
-async function renderCover({ lines, highlightIndex, theme, designMarkdown, outPath }) {
+async function renderCoverHtml({ lines, highlightIndex, theme, designMarkdown, outPath }) {
+  const { chromium } = require('playwright');
   const palette = extractPalette(designMarkdown);
   const html = buildHtml({ lines, highlightIndex, theme, palette });
   const target = outPath || path.join(os.tmpdir(), `kobalto-cover-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.png`);
@@ -142,7 +273,14 @@ async function renderCover({ lines, highlightIndex, theme, designMarkdown, outPa
   } finally {
     await browser.close();
   }
-  return { path: target, palette };
+  return { path: target, model: 'html', palette };
 }
 
-module.exports = { renderCover, extractPalette };
+async function renderCover(params) {
+  if (String(process.env.COVER_MODE || '').toLowerCase() === 'html') {
+    return renderCoverHtml(params);
+  }
+  return generateCoverWithNanoBanana(params);
+}
+
+module.exports = { renderCover, extractPalette, buildCoverImagePrompt };

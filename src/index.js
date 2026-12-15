@@ -31,12 +31,15 @@ async function main() {
     console.log(`\n[${i + 1}/2] ${art.title} (${art.slug}) | design=${design.name} | tema=${art.coverTheme}`);
 
     const cover = await renderCover({
+      title: art.title,
+      category: art.category,
       lines: art.coverHeadlineLines,
       highlightIndex: art.coverHighlightIndex,
       theme: art.coverTheme,
+      designName: design.name,
       designMarkdown: design.content,
     });
-    console.log(`Capa renderizada: ${cover.path}`);
+    console.log(`Capa gerada (${cover.model || 'html'}): ${cover.path}`);
 
     if (DRY_RUN) {
       console.log('DRY_RUN: pulando upload e publicação do post.');

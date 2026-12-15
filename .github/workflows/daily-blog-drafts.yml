@@ -27,9 +27,6 @@ jobs:
       - name: Instalar dependências
         run: npm install --no-audit --no-fund
 
-      - name: Instalar Chromium (Playwright)
-        run: npx playwright install chromium --with-deps
-
       - name: Instalar ffmpeg
         run: |
           sudo apt-get update -qq

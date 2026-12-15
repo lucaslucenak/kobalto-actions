@@ -7,14 +7,14 @@ Automação diária (GitHub Actions, 100% gratuita) que publica **2 artigos no B
 1. Lê por IMAP o e-mail de pautas do dia (assunto com "Pautas" e "Kobalto") no Gmail.
 2. Conecta-se diretamente via `firebase-admin` (Service Accounts) ao Firebase do Blog e ao Storage Interno (`design-md/`) para consultar posts existentes e sortear 2 `DESIGN.MD`.
 3. Usa a **Gemini API** (curadoria + redação individual por artigo de 950 a 1.300 palavras) com auditoria automática AEO/GEO (100/100) no padrão `kobalto-blog-writer`.
-4. Renderiza a capa 1200×675 (headline + ícone do tema, na paleta do `DESIGN.MD`) com Playwright.
+4. Gera a capa editorial 16:9 com o **Nano Banana 2 Lite (`gemini-3.1-flash-lite-image`)** seguindo a paleta/estilo do `DESIGN.MD` sorteado.
 5. Converte para **WebP sem metadados** (`ffmpeg -map_metadata -1`), envia ao Firebase Storage do Blog e publica os 2 posts (`status: "published"`) no Firestore, visíveis no blog e no painel `interno.kobalto.co`.
 
 ## GitHub Secrets (Settings > Secrets and variables > Actions)
 
 | Secret | O que é |
 | :--- | :--- |
-| `GEMINI_API_KEY` | Chave gratuita do Google AI Studio |
+| `GEMINI_API_KEY` | Chave do Google AI Studio (com faturamento ativo para gerar capas com Nano Banana, ~US$ 0,033/capa) |
 | `GMAIL_USER` | `lucas.lucenak@gmail.com` |
 | `GMAIL_APP_PASSWORD` | Senha de App do Google (16 letras, sem espaços) |
 | `FIREBASE_BLOG_SERVICE_ACCOUNT` | JSON da Service Account do projeto Firebase Blog (`kobalto-blog`) |
