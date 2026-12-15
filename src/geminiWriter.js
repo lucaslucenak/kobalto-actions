@@ -402,4 +402,4 @@ function sanitizeArticle(a) {
   };
 }
 
-module.exports = { writeArticles, auditArticleQuality };
+module.exports = { writeArticles, auditArticleQuality, callGeminiJson };

@@ -59,7 +59,17 @@ ${cleanExcerpt || '(use alto contraste editorial moderno)'}`,
   };
 }
 
-function buildCoverImagePrompt({ title, category, lines, highlightIndex, theme, designName, designMarkdown }) {
+function buildCoverImagePrompt({
+  title,
+  category,
+  lines,
+  highlightIndex,
+  theme,
+  designName,
+  designMarkdown,
+  language = 'pt',
+}) {
+  const isEnglish = String(language).toLowerCase() === 'en';
   const headlineLines = (Array.isArray(lines) && lines.length > 0 ? lines : [title || 'KOBALTO'])
     .map((l) => String(l || '').toUpperCase().trim())
     .filter(Boolean)
@@ -71,14 +81,18 @@ function buildCoverImagePrompt({ title, category, lines, highlightIndex, theme, 
   const highlightedLine = headlineLines[safeHighlightIdx] || headlineLines[0];
   const { summary } = summarizeDesignMarkdown(designName, designMarkdown);
 
-  return `Crie uma capa editorial de blog em formato widescreen 16:9 de altíssimo impacto visual para a agência Kobalto (Brasil).
+  const languageRule = isEnglish
+    ? 'INGLÊS (English, ortografia 100% correta, sem erros tipográficos)'
+    : 'PORTUGUÊS DO BRASIL (100% correto com todos os acentos e cedilhas: Á, É, Í, Ó, Ú, Ã, Õ, Ç, Ê, Ô)';
 
-TEMA DO ARTIGO:
+  return `Crie uma capa editorial em formato widescreen 16:9 de altíssimo impacto visual para a agência Kobalto.
+
+TEMA DO CONTEÚDO:
 - Título: ${title || headlineLines.join(' ')}
 - Categoria: ${category || 'Notícias'}
 - Assunto visual (tema): ${theme || 'retail'}
 
-TEXTO OBRIGATÓRIO NA CAPA (à esquerda, tipografia display bold em CAIXA ALTA, português 100% correto com todos os acentos e cedilhas exatamente como escrito abaixo, leitura imediata mesmo em miniatura):
+TEXTO OBRIGATÓRIO NA CAPA (à esquerda, tipografia display bold em CAIXA ALTA, idioma ${languageRule}, exatamente como escrito abaixo, leitura imediata mesmo em miniatura):
 ${headlineLines.map((line, i) => `Linha ${i + 1}${i === safeHighlightIdx ? ' [DESTAQUE EM PILL/FAIXA CONTRASTANTE]' : ''}: "${line}"`).join('\n')}
 
 Linha em destaque visual: "${highlightedLine}" (dentro de uma faixa ou pill arredondada contrastante usando a cor primária/destaque da paleta).
@@ -91,7 +105,7 @@ DIRETRIZES VISUAIS DO DESIGN.MD SORTEADO:
 ${summary}
 
 REGRAS CRÍTICAS:
-- NÃO invente nem altere nenhuma palavra da headline; respeite acentos (Á, É, Í, Ó, Ú, Ã, Õ, Ç, Ê, Ô).
+- NÃO invente, traduza nem altere nenhuma palavra da headline; escreva exatamente as linhas fornecidas acima.
 - NÃO coloque marcas d'água, assinaturas, logos aleatórios ou fotos genéricas de pessoas em escritório/aperto de mão.
 - Composição limpa, margens respirando bem, contraste forte entre texto e fundo.`;
 }

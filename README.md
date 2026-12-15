@@ -9,6 +9,7 @@ Automação diária (GitHub Actions, 100% gratuita) que publica **2 artigos no B
 3. Usa a **Gemini API** (curadoria + redação individual por artigo de 950 a 1.300 palavras) com auditoria automática AEO/GEO (100/100) no padrão `kobalto-blog-writer`.
 4. Gera a capa editorial 16:9 com o **Nano Banana 2 Lite (`gemini-3.1-flash-lite-image`)** seguindo a paleta/estilo do `DESIGN.MD` sorteado.
 5. Converte para **WebP sem metadados** (`ffmpeg -map_metadata -1`), envia ao Firebase Storage do Blog e publica os 2 posts (`status: "published"`) no Firestore, visíveis no blog e no painel `interno.kobalto.co`.
+6. Gera o **Kit LinkedIn diário (PT + EN)** no padrão `kobalto-linkedin-writer` (Company Page em PT + Perfil Pessoal em EN + 1º comentário com o link real), renderiza a **capa em inglês** no mesmo `DESIGN.MD` sorteado e envia tudo por **e-mail no Gmail** com as capas JPG 1200×675 sem metadados anexadas, pronto para copiar e postar.
 
 ## GitHub Secrets (Settings > Secrets and variables > Actions)
 
