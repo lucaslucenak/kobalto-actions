@@ -289,9 +289,10 @@ ESPECIFICAÇÕES OBRIGATÓRIAS DO ARTIGO (SEO + AIO + GEO):
    - "coverHeadlineLines": 3 ou 4 linhas curtas em CAIXA ALTA (português correto com acentos, derivadas do título).
    - "coverHighlightIndex": índice base 0 da linha em destaque.
    - "coverTheme": exatamente um de: ${THEMES.join(', ')}.
+   - "coverVisualConcept": 1 frase curta e concreta descrevendo uma metáfora ou cena visual específica deste artigo (ex.: "relógio de ponto com etiqueta 5x2 e notas de R$ 100", "pilha de caixas de entrega com selos de desconto e lupa"). PROIBIDO sugerir smartphone com ícones flutuando se o artigo não for especificamente sobre um app de celular.
 
 RESPONDA APENAS com 1 objeto JSON válido:
-{"title","slug","excerpt","category","tags":[...],"contentHtml","coverHeadlineLines":[...],"coverHighlightIndex":1,"coverTheme":"..."}
+{"title","slug","excerpt","category","tags":[...],"contentHtml","coverHeadlineLines":[...],"coverHighlightIndex":1,"coverTheme":"...","coverVisualConcept":"..."}
 `;
 }
 
@@ -325,9 +326,10 @@ REESCREVA E ENRIQUEÇA o artigo preservando o tema, a linha editorial e os fatos
 - Tabela comparativa HTML (<table><thead>...<tbody>...) + lista prática (<ul>/<ol>).
 - Dados numéricos reais da pauta + 1 simulação financeira ilustrativa em R$.
 - <h2>Perguntas Frequentes (FAQ)</h2> com 4 perguntas em <h3> terminadas em ?.
+- Inclua também "coverVisualConcept": 1 frase concreta descrevendo uma cena/metáfora visual específica do tema (sem celular genérico se o tema não for app).
 
 RESPONDA APENAS com 1 objeto JSON válido completo:
-{"title","slug","excerpt","category","tags":[...],"contentHtml","coverHeadlineLines":[...],"coverHighlightIndex":1,"coverTheme":"..."}
+{"title","slug","excerpt","category","tags":[...],"contentHtml","coverHeadlineLines":[...],"coverHighlightIndex":1,"coverTheme":"...","coverVisualConcept":"..."}
 `;
 }
 
@@ -399,6 +401,7 @@ function sanitizeArticle(a) {
     coverHeadlineLines: parsedLines.length > 0 ? parsedLines : [title.toUpperCase() || 'KOBALTO'],
     coverHighlightIndex: Number.isInteger(a?.coverHighlightIndex) ? a.coverHighlightIndex : 1,
     coverTheme: THEMES.includes(a?.coverTheme) ? a.coverTheme : 'retail',
+    coverVisualConcept: clean(a?.coverVisualConcept).trim(),
   };
 }
 

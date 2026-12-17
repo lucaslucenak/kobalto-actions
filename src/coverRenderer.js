@@ -4,6 +4,34 @@ const path = require('path');
 
 const FALLBACK = { bg: '#0b0e11', primary: '#fcd535', ink: '#ffffff', onPrimary: '#181a20', accent: '#0ecb81' };
 
+const KNOWN_FONT_NAMES = [
+  'Inter',
+  'Plus Jakarta Sans',
+  'Space Grotesk',
+  'JetBrains Mono',
+  'Fira Code',
+  'Geist',
+  'Geist Mono',
+  'SF Pro Display',
+  'SF Pro Text',
+  'SF Mono',
+  'Montserrat',
+  'Poppins',
+  'Manrope',
+  'DM Sans',
+  'Outfit',
+  'Playfair Display',
+  'Roboto',
+  'Roboto Mono',
+  'Lato',
+  'Open Sans',
+  'Work Sans',
+  'Sora',
+  'Syne',
+  'Anton',
+  'Bricolage Grotesque',
+];
+
 function luminance(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
   if (!m) return 0.5;
@@ -26,36 +54,148 @@ function readColors(markdown) {
   return colors;
 }
 
+function extractDesignTokens(markdown) {
+  if (!markdown || typeof markdown !== 'string') {
+    return { palette: [], fonts: [] };
+  }
+
+  const hexMatches = markdown.match(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g) || [];
+  const paletteSet = new Set();
+
+  for (const rawHex of hexMatches) {
+    const clean = rawHex.toLowerCase();
+    if (clean.length === 4) {
+      paletteSet.add(`#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`);
+    } else {
+      paletteSet.add(clean);
+    }
+    if (paletteSet.size >= 12) break;
+  }
+
+  const fontSet = new Set();
+  const fontLineRegex =
+    /(?:font-family|heading|display|body|mono|typography|fonte)\s*[:=]\s*['"]?([A-Za-z0-9\s\-+]+?)(?:['",;\n|]|$)/gim;
+  let match;
+  while ((match = fontLineRegex.exec(markdown)) !== null) {
+    const candidate = match[1].replace(/^(sans-serif|serif|monospace|system-ui)$/i, '').trim();
+    if (candidate && candidate.length >= 3 && candidate.length <= 40) {
+      fontSet.add(candidate);
+    }
+  }
+
+  const lowerMd = markdown.toLowerCase();
+  for (const known of KNOWN_FONT_NAMES) {
+    if (lowerMd.includes(known.toLowerCase())) {
+      fontSet.add(known);
+    }
+  }
+
+  return {
+    palette: Array.from(paletteSet),
+    fonts: Array.from(fontSet).slice(0, 8),
+  };
+}
+
 function extractPalette(markdown) {
   const c = readColors(markdown);
   const first = (keys) => keys.map((k) => c[k]).find(Boolean);
+  const tokens = extractDesignTokens(markdown);
 
-  const bg = first(['canvas-dark', 'surface-black', 'canvas', 'background', 'canvas-parchment']) || FALLBACK.bg;
-  const primary = first(['primary', 'accent', 'brand']) || FALLBACK.primary;
+  let bg = first(['canvas-dark', 'surface-black', 'canvas', 'background', 'canvas-parchment']);
+  if (!bg && tokens.palette.length > 0) {
+    bg = tokens.palette[0];
+  }
+  bg = bg || FALLBACK.bg;
+
   const dark = luminance(bg) < 0.4;
+  let primary = first(['primary', 'accent', 'brand']);
+  if (!primary && tokens.palette.length > 1) {
+    primary =
+      tokens.palette.find((hex) => hex !== bg && Math.abs(luminance(hex) - luminance(bg)) > 0.2) || tokens.palette[1];
+  }
+  primary = primary || FALLBACK.primary;
+
   const ink = dark
     ? first(['on-dark', 'body-on-dark']) || '#ffffff'
     : first(['ink', 'body']) || '#111111';
   const onPrimary = luminance(primary) > 0.45 ? first(['on-primary-dark', 'ink']) || '#111111' : '#ffffff';
   const safeOnPrimary = luminance(primary) > 0.45 ? (luminance(onPrimary) < 0.3 ? onPrimary : '#111111') : '#ffffff';
   const accent =
-    first(['trading-up', 'accent-turquoise', 'info', 'primary-on-dark', 'secondary', 'accent']) || FALLBACK.accent;
+    first(['trading-up', 'accent-turquoise', 'info', 'primary-on-dark', 'secondary', 'accent']) ||
+    tokens.palette.find((hex) => hex !== bg && hex !== primary) ||
+    FALLBACK.accent;
+
   return { bg, primary, ink, onPrimary: safeOnPrimary, accent, dark };
 }
 
+function extractRelevantDesignSections(markdown, maxChars = 3200) {
+  const raw = String(markdown || '').replace(/\r/g, '').trim();
+  if (!raw) return '';
+  if (raw.length <= maxChars) return raw;
+
+  const sections = raw.split(/\n(?=#{1,3}\s+)/);
+  const intro = sections[0] || '';
+  const priorityPattern =
+    /(visual\s*theme|atmosphere|color|palette|paleta|typography|tipografia|surface|superf[ií]cie|layout|style|estilo|mood|background|fundo|card|component|elevation|depth|profundidade|direction|dire[çc][ãa]o|aesthetic|est[eé]tica)/i;
+
+  const picked = [];
+  let currentLength = 0;
+
+  if (intro.trim()) {
+    const introSlice = intro.trim().slice(0, 700);
+    picked.push(introSlice);
+    currentLength += introSlice.length;
+  }
+
+  for (let i = 1; i < sections.length; i++) {
+    const sec = sections[i].trim();
+    if (!sec) continue;
+    const firstLine = sec.split('\n')[0] || '';
+    if (!priorityPattern.test(firstLine) && !priorityPattern.test(sec.slice(0, 180))) continue;
+    const remaining = maxChars - currentLength - 2;
+    if (remaining <= 120) break;
+    const chunk = sec.length > remaining ? `${sec.slice(0, remaining - 3)}...` : sec;
+    picked.push(chunk);
+    currentLength += chunk.length + 2;
+  }
+
+  // Completa com seções restantes se sobrar orçamento
+  if (currentLength < maxChars - 300) {
+    for (let i = 1; i < sections.length; i++) {
+      const sec = sections[i].trim();
+      if (!sec || picked.some((p) => p.startsWith(sec.slice(0, 40)))) continue;
+      const remaining = maxChars - currentLength - 2;
+      if (remaining <= 120) break;
+      const chunk = sec.length > remaining ? `${sec.slice(0, remaining - 3)}...` : sec;
+      picked.push(chunk);
+      currentLength += chunk.length + 2;
+    }
+  }
+
+  return picked.join('\n\n').slice(0, maxChars).trim();
+}
+
 function summarizeDesignMarkdown(designName, designMarkdown) {
-  const palette = extractPalette(designMarkdown);
-  const cleanExcerpt = String(designMarkdown || '')
-    .replace(/\r/g, '')
-    .trim()
-    .slice(0, 1200);
+  const tokens = extractDesignTokens(designMarkdown);
+  const relevant = extractRelevantDesignSections(designMarkdown, 3200);
+
+  const paletteInfo =
+    tokens.palette.length > 0
+      ? `Cores reais (#HEX) extraídas do DESIGN.MD: ${tokens.palette.join(', ')}`
+      : 'Sem tabela hexadecimal fixa: respeite rigorosamente o clima, superfícies e contrastes descritos no DESIGN.MD.';
+  const fontsInfo =
+    tokens.fonts.length > 0
+      ? `Tipografias de referência no DESIGN.MD: ${tokens.fonts.join(', ')}`
+      : 'Tipografia display de alto impacto coerente com a estética do DESIGN.MD.';
 
   return {
-    palette,
-    summary: `Estilo sorteado: ${designName || 'Editorial Kobalto'}
-Paleta extraída: fundo ${palette.bg}, primária ${palette.primary}, texto ${palette.ink}, destaque ${palette.accent}.
-Referência DESIGN.MD:
-${cleanExcerpt || '(use alto contraste editorial moderno)'}`,
+    tokens,
+    summary: `DESIGN.MD sorteado do projeto interno: ${designName || 'Editorial Kobalto'}
+${paletteInfo}
+${fontsInfo}
+
+DIRETRIZES COMPLETAS DO DESIGN.MD (OBEDEÇA FIELMENTE):
+${relevant || '(Use estética editorial moderna de alto contraste coerente com o nome do estilo.)'}`,
   };
 }
 
@@ -65,6 +205,7 @@ function buildCoverImagePrompt({
   lines,
   highlightIndex,
   theme,
+  visualConcept,
   designName,
   designMarkdown,
   language = 'pt',
@@ -85,29 +226,36 @@ function buildCoverImagePrompt({
     ? 'INGLÊS (English, ortografia 100% correta, sem erros tipográficos)'
     : 'PORTUGUÊS DO BRASIL (100% correto com todos os acentos e cedilhas: Á, É, Í, Ó, Ú, Ã, Õ, Ç, Ê, Ô)';
 
-  return `Crie uma capa editorial em formato widescreen 16:9 de altíssimo impacto visual para a agência Kobalto.
+  const sceneDirection =
+    visualConcept && visualConcept.trim()
+      ? visualConcept.trim()
+      : `Metáfora visual editorial direta e concreta sobre "${title || theme}" (categoria ${category || 'Notícias'}), sem usar smartphone genérico.`;
+
+  return `Crie uma capa editorial de blog widescreen 16:9 autoral, vibrante e de altíssimo impacto visual para a agência Kobalto.
 
 TEMA DO CONTEÚDO:
 - Título: ${title || headlineLines.join(' ')}
 - Categoria: ${category || 'Notícias'}
-- Assunto visual (tema): ${theme || 'retail'}
+- Tema editorial: ${theme || 'retail'}
 
-TEXTO OBRIGATÓRIO NA CAPA (à esquerda, tipografia display bold em CAIXA ALTA, idioma ${languageRule}, exatamente como escrito abaixo, leitura imediata mesmo em miniatura):
-${headlineLines.map((line, i) => `Linha ${i + 1}${i === safeHighlightIdx ? ' [DESTAQUE EM PILL/FAIXA CONTRASTANTE]' : ''}: "${line}"`).join('\n')}
+TEXTO OBRIGATÓRIO NA CAPA (tipografia display bold em CAIXA ALTA, idioma ${languageRule}, exatamente como escrito abaixo, legível mesmo em miniatura):
+${headlineLines.map((line, i) => `Linha ${i + 1}${i === safeHighlightIdx ? ' [DESTAQUE VISUAL FORTE]' : ''}: "${line}"`).join('\n')}
 
-Linha em destaque visual: "${highlightedLine}" (dentro de uma faixa ou pill arredondada contrastante usando a cor primária/destaque da paleta).
+Destaque tipográfico: enfatize visualmente a linha "${highlightedLine}" usando o recurso de contraste mais natural do DESIGN.MD sorteado (faixa, bloco de cor, sublinhado, card ou destaque tipográfico).
 
-ILUSTRAÇÃO / ELEMENTOS VISUAIS (à direita, equilibrando a composição sem cobrir o texto):
-- Ilustração editorial moderna, estilo sticker vetorial/UI 2.5D nítido e limpo diretamente relacionada ao assunto "${title || theme}" (ex.: interface de smartphone, notificações, ícones de carrinho/loja, gráficos de margem, Pix, WhatsApp, selos ou elementos visuais concretos do tema).
-- Inclua detalhes sutis de profundidade (textura leve, brilho suave ou grid discreto conforme o DESIGN.MD), sem poluir a legibilidade.
+CENA E ELEMENTOS VISUAIS ESPECÍFICOS DESTE ARTIGO:
+- Cena principal: ${sceneDirection}
+- Construa uma composição editorial dinâmica, expressiva e própria deste assunto (pôster tipográfico ousado, composição assimétrica, colagem editorial, elementos 2.5D/vetoriais ou superfícies/cards fiéis ao DESIGN.MD).
+- NÃO repita o layout engessado de fundo preto com celular flutuando à direita se a pauta não for sobre um app de celular e o DESIGN.MD não pedir fundo escuro.
 
-DIRETRIZES VISUAIS DO DESIGN.MD SORTEADO:
+DIRETRIZES DO DESIGN.MD SORTEADO (SIGA RIGOROSAMENTE FUNDO, CORES, SUPERFÍCIES E ATMOSFERA):
 ${summary}
 
-REGRAS CRÍTICAS:
+REGRAS CRÍTICAS DE QUALIDADE:
+- Respeite fielmente a cor de fundo predominante e a personalidade visual do DESIGN.MD sorteado (se o DESIGN.MD for claro/branco/azul/amarelo/colorido, o fundo DEVE ser claro/branco/azul/amarelo/colorido — NÃO force fundo preto).
 - NÃO invente, traduza nem altere nenhuma palavra da headline; escreva exatamente as linhas fornecidas acima.
 - NÃO coloque marcas d'água, assinaturas, logos aleatórios ou fotos genéricas de pessoas em escritório/aperto de mão.
-- Composição limpa, margens respirando bem, contraste forte entre texto e fundo.`;
+- Composição limpa, margens respirando bem e contraste impecável entre texto e fundo.`;
 }
 
 async function generateCoverWithNanoBanana(params) {
@@ -297,4 +445,10 @@ async function renderCover(params) {
   return generateCoverWithNanoBanana(params);
 }
 
-module.exports = { renderCover, extractPalette, buildCoverImagePrompt };
+module.exports = {
+  renderCover,
+  extractPalette,
+  extractDesignTokens,
+  extractRelevantDesignSections,
+  buildCoverImagePrompt,
+};
