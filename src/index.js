@@ -32,7 +32,7 @@ async function main() {
     const design = designs[i % designs.length];
     if (existingSlugs.has(art.slug)) art.slug = `${art.slug}-${new Date().toISOString().slice(0, 10)}`;
 
-    const postUrl = `https://blog.kobalto.co/posts/${art.slug}`;
+    const postUrl = `https://kobalto.co/blog/posts/${art.slug}`;
     console.log(`\n[${i + 1}/2] ${art.title} (${art.slug}) | design=${design.name} | tema=${art.coverTheme}`);
 
     const cover = await renderCover({
