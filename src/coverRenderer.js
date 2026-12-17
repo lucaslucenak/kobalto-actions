@@ -1,6 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { callGeminiJson } = require('./geminiWriter');
 
 const FALLBACK = { bg: '#0b0e11', primary: '#fcd535', ink: '#ffffff', onPrimary: '#181a20', accent: '#0ecb81' };
 
@@ -128,90 +129,158 @@ function extractPalette(markdown) {
   return { bg, primary, ink, onPrimary: safeOnPrimary, accent, dark };
 }
 
-function extractRelevantDesignSections(markdown, maxChars = 3200) {
-  const raw = String(markdown || '').replace(/\r/g, '').trim();
-  if (!raw) return '';
-  if (raw.length <= maxChars) return raw;
+function describeHexColorName(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim());
+  if (!m) return 'tom editorial neutro';
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
 
-  const sections = raw.split(/\n(?=#{1,3}\s+)/);
-  const intro = sections[0] || '';
-  const priorityPattern =
-    /(visual\s*theme|atmosphere|color|palette|paleta|typography|tipografia|surface|superf[ií]cie|layout|style|estilo|mood|background|fundo|card|component|elevation|depth|profundidade|direction|dire[çc][ãa]o|aesthetic|est[eé]tica)/i;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
 
-  const picked = [];
-  let currentLength = 0;
-
-  if (intro.trim()) {
-    const introSlice = intro.trim().slice(0, 700);
-    picked.push(introSlice);
-    currentLength += introSlice.length;
+  if (d === 0 || (d < 0.08 && l < 0.15)) {
+    if (l < 0.08) return 'preto fosco profundo';
+    if (l < 0.18) return 'grafite escuro acetinado';
+    if (l < 0.4) return 'chumbo escuro';
+    if (l < 0.72) return 'cinza neutro suave';
+    if (l < 0.92) return 'off-white claro minimalista';
+    return 'branco puro luminoso';
   }
 
-  for (let i = 1; i < sections.length; i++) {
-    const sec = sections[i].trim();
-    if (!sec) continue;
-    const firstLine = sec.split('\n')[0] || '';
-    if (!priorityPattern.test(firstLine) && !priorityPattern.test(sec.slice(0, 180))) continue;
-    const remaining = maxChars - currentLength - 2;
-    if (remaining <= 120) break;
-    const chunk = sec.length > remaining ? `${sec.slice(0, remaining - 3)}...` : sec;
-    picked.push(chunk);
-    currentLength += chunk.length + 2;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  if (s < 0.14) {
+    if (l < 0.2) return 'carvão escuro frio';
+    if (l < 0.5) return 'ardósia médio';
+    if (l < 0.85) return 'cinza gelo claro';
+    return 'branco perolado limpo';
   }
 
-  // Completa com seções restantes se sobrar orçamento
-  if (currentLength < maxChars - 300) {
-    for (let i = 1; i < sections.length; i++) {
-      const sec = sections[i].trim();
-      if (!sec || picked.some((p) => p.startsWith(sec.slice(0, 40)))) continue;
-      const remaining = maxChars - currentLength - 2;
-      if (remaining <= 120) break;
-      const chunk = sec.length > remaining ? `${sec.slice(0, remaining - 3)}...` : sec;
-      picked.push(chunk);
-      currentLength += chunk.length + 2;
-    }
-  }
+  let h;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
 
-  return picked.join('\n\n').slice(0, maxChars).trim();
+  const tone = l < 0.3 ? 'escuro intenso' : l > 0.68 ? 'luminoso suave' : 'vibrante';
+
+  if (h < 18 || h >= 345) return `vermelho coral ${tone}`;
+  if (h < 42) return `laranja âmbar ${tone}`;
+  if (h < 68) return `amarelo dourado ${tone}`;
+  if (h < 155) return `verde esmeralda ${tone}`;
+  if (h < 195) return `ciano turquesa ${tone}`;
+  if (h < 252) return `azul cobalto ${tone}`;
+  if (h < 292) return `roxo violeta ${tone}`;
+  return `magenta rosado ${tone}`;
 }
 
-function summarizeDesignMarkdown(designName, designMarkdown) {
-  const tokens = extractDesignTokens(designMarkdown);
-  const relevant = extractRelevantDesignSections(designMarkdown, 3200);
+function sanitizeBriefText(text) {
+  return String(text || '')
+    .replace(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g, ' ')
+    .replace(/\b(?:rgba?|hsla?)\s*\([^)]*\)/gi, ' ')
+    .replace(/\b\d+(?:\.\d+)?\s*(?:px|rem|em|vh|vw|%)\b/gi, ' ')
+    .replace(/\b(?:border-radius|corner-radius|radius|backdrop-filter|box-shadow|font-family|hexadecimal|hex|rgba?|hsla?|tailwind|css)\b/gi, ' ')
+    .replace(/\bdesign\.md\b/gi, ' ')
+    .replace(/\b2\.5\s*d\b/gi, 'tridimensional estilizado')
+    .replace(/\b(?:kobalto|binance|retail|performance)\b/gi, ' ')
+    .replace(/\(\s*\)/g, ' ')
+    .replace(/\s*,\s*,+/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
-  const paletteInfo =
-    tokens.palette.length > 0
-      ? `Cores reais (#HEX) extraídas do DESIGN.MD: ${tokens.palette.join(', ')}`
-      : 'Sem tabela hexadecimal fixa: respeite rigorosamente o clima, superfícies e contrastes descritos no DESIGN.MD.';
-  const fontsInfo =
-    tokens.fonts.length > 0
-      ? `Tipografias de referência no DESIGN.MD: ${tokens.fonts.join(', ')}`
-      : 'Tipografia display de alto impacto coerente com a estética do DESIGN.MD.';
-
+function sanitizeArtBriefForImageModel(brief) {
+  if (typeof brief === 'string') {
+    return sanitizeBriefText(brief);
+  }
+  if (!brief || typeof brief !== 'object') {
+    return {
+      backgroundAndAtmosphere: '',
+      colorPaletteVisual: '',
+      typographyAndHighlight: '',
+      heroVisualScene: '',
+      composition: '',
+    };
+  }
   return {
-    tokens,
-    summary: `DESIGN.MD sorteado do projeto interno: ${designName || 'Editorial Kobalto'}
-${paletteInfo}
-${fontsInfo}
-
-DIRETRIZES COMPLETAS DO DESIGN.MD (OBEDEÇA FIELMENTE):
-${relevant || '(Use estética editorial moderna de alto contraste coerente com o nome do estilo.)'}`,
+    backgroundAndAtmosphere: sanitizeBriefText(brief.backgroundAndAtmosphere),
+    colorPaletteVisual: sanitizeBriefText(brief.colorPaletteVisual),
+    typographyAndHighlight: sanitizeBriefText(brief.typographyAndHighlight),
+    heroVisualScene: sanitizeBriefText(brief.heroVisualScene),
+    composition: sanitizeBriefText(brief.composition),
   };
 }
 
-function buildCoverImagePrompt({
+function extractVisualAestheticSummary(markdown) {
+  const raw = String(markdown || '').replace(/\r/g, ' ');
+  const cleaned = sanitizeBriefText(
+    raw
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/---[\s\S]*?---/g, ' ')
+      .replace(/[#*`>|_[\]]+/g, ' '),
+  );
+  return cleaned.slice(0, 600);
+}
+
+function buildFallbackArtBrief({ title, visualConcept, designMarkdown, lines, highlightIndex }) {
+  const palette = extractPalette(designMarkdown);
+  const tokens = extractDesignTokens(designMarkdown);
+  const bgName = describeHexColorName(palette.bg);
+  const primaryName = describeHexColorName(palette.primary);
+  const accentName = describeHexColorName(palette.accent);
+  const inkName = palette.dark ? 'branco nítido de alto contraste' : 'preto grafite de alto contraste';
+  const fontsNote =
+    tokens.fonts.length > 0
+      ? `com inspiração tipográfica display condensada geométrica sem serifa (${tokens.fonts.slice(0, 2).join(', ')})`
+      : 'com tipografia display condensada em caixa alta de altíssimo contraste';
+
+  const safeLines = (Array.isArray(lines) && lines.length > 0 ? lines : [title || 'EDITORIAL'])
+    .map((l) => String(l || '').trim())
+    .filter(Boolean);
+  const safeIdx =
+    Number.isInteger(highlightIndex) && highlightIndex >= 0 && highlightIndex < safeLines.length
+      ? highlightIndex
+      : Math.min(1, safeLines.length - 1);
+  const highlighted = safeLines[safeIdx] || safeLines[0];
+
+  const aestheticHint = extractVisualAestheticSummary(designMarkdown);
+  const rawScene =
+    visualConcept && visualConcept.trim()
+      ? visualConcept.trim()
+      : `objeto escultórico editorial minimalista representando "${title || 'estratégia digital'}", integrado à atmosfera e iluminação do ambiente`;
+
+  return sanitizeArtBriefForImageModel({
+    backgroundAndAtmosphere: `Fundo predominante em ${bgName}${aestheticHint ? `, seguindo atmosfera: ${aestheticHint.slice(0, 220)}` : ', com iluminação de estúdio limpa e profundidade suave'}`,
+    colorPaletteVisual: `Fundo em ${bgName}, cor de destaque principal em ${primaryName} e acento secundário em ${accentName}`,
+    typographyAndHighlight: `Manchete principal em ${inkName}, ${fontsNote}; destacar fortemente apenas a linha "${highlighted}" usando barra sólida ou bloco em ${primaryName} com texto de alto contraste`,
+    heroVisualScene: `${rawScene}, renderizado no mesmo material, paleta e linguagem visual do estilo (proibido usar pilhas de notas de dinheiro, calculadoras, recibos, calendários, sacolas de presente ou gráficos com números)`,
+    composition: 'Layout assimétrico 16:9 com o título dominante ocupando o lado esquerdo em margem limpa e o elemento visual protagonista integrado à direita sem poluição de fundo',
+  });
+}
+
+async function buildArtDirectionBrief({
   title,
-  category,
   lines,
   highlightIndex,
-  theme,
   visualConcept,
-  designName,
   designMarkdown,
   language = 'pt',
 }) {
-  const isEnglish = String(language).toLowerCase() === 'en';
-  const headlineLines = (Array.isArray(lines) && lines.length > 0 ? lines : [title || 'KOBALTO'])
+  const fallback = buildFallbackArtBrief({
+    title,
+    visualConcept,
+    designMarkdown,
+    lines,
+    highlightIndex,
+  });
+
+  if (!String(process.env.GEMINI_API_KEY || '').trim()) {
+    return fallback;
+  }
+
+  const headlineLines = (Array.isArray(lines) && lines.length > 0 ? lines : [title || 'EDITORIAL'])
     .map((l) => String(l || '').toUpperCase().trim())
     .filter(Boolean)
     .slice(0, 4);
@@ -220,42 +289,116 @@ function buildCoverImagePrompt({
       ? highlightIndex
       : Math.min(1, headlineLines.length - 1);
   const highlightedLine = headlineLines[safeHighlightIdx] || headlineLines[0];
-  const { summary } = summarizeDesignMarkdown(designName, designMarkdown);
+
+  const prompt = `Você é um Diretor de Arte sênior especializado em capas editoriais de altíssimo nível para publicação digital (${String(language).toLowerCase() === 'en' ? 'idioma inglês' : 'português do Brasil'}).
+
+Sua tarefa é LER INTEGRALMENTE o guia de estilo abaixo e TRADUZI-LO em um briefing visual cinematográfico para um modelo gerador de imagens, descrevendo atmosfera, iluminação, materiais, superfícies, cores por NOME NATURAL e cena visual coesa.
+
+GUIA DE ESTILO DE REFERÊNCIA (leia o espírito visual inteiro, mas NÃO copie códigos nem specs técnicas):
+"""
+${String(designMarkdown || '').slice(0, 6000)}
+"""
+
+CONTEÚDO DA CAPA:
+- Título editorial: ${title || headlineLines.join(' ')}
+- Linhas da headline: ${headlineLines.join(' / ')}
+- Linha que recebe o destaque visual principal: "${highlightedLine}"
+- Conceito sugerido para a cena: ${visualConcept || '(propor metáfora visual editorial sofisticada para o tema)'}
+
+REGRAS INEGOCIÁVEIS DE SAÍDA:
+1. PROIBIDO incluir códigos hexadecimais (#FFFFFF, #f6465d etc.), valores CSS (rgba, rgb, px, radius, border-radius, rem, blur), nomes técnicos (2.5D, tailwind, DESIGN.md) ou nomes de marcas/metadados externos. Converta TODAS as cores para descrições visuais ricas em palavras (ex.: "preto carvão fosco profundo", "amarelo ouro vibrante", "azul cobalto translúcido").
+2. PROIBIDO clichês baratos de banco de imagens: NÃO sugira notas de dinheiro/Real empilhadas, calculadoras, boletos, comprovantes de papel, sacolinhas de compra genéricas, calendários, setas com números falsos ou smartphones genéricos. Crie objetos escultóricos, materiais táteis, vidro/metal/luz, ou metáforas visuais elegantes totalmente integradas ao estilo do guia.
+3. NÃO invente cabeçalhos, logos, badges ou textos extras além da headline.
+
+RESPONDA APENAS com um objeto JSON válido com estas 5 chaves em texto visual corrido:
+{
+  "backgroundAndAtmosphere": "descrição do fundo, luz, gradientes e textura da cena",
+  "colorPaletteVisual": "paleta traduzida 100% para nomes naturais de cores e contrastes",
+  "typographyAndHighlight": "estilo da tipografia da manchete e exatamente como destacar a linha '${highlightedLine}'",
+  "heroVisualScene": "cena visual protagonista refinada na mesma estética do guia de estilo",
+  "composition": "enquadramento editorial widescreen 16:9 e respiro entre título e cena"
+}`;
+
+  try {
+    const { data } = await callGeminiJson(prompt, {
+      temperature: 0.45,
+      maxOutputTokens: 1200,
+    });
+
+    if (
+      data &&
+      typeof data === 'object' &&
+      data.backgroundAndAtmosphere &&
+      data.heroVisualScene
+    ) {
+      return sanitizeArtBriefForImageModel({
+        backgroundAndAtmosphere: data.backgroundAndAtmosphere || fallback.backgroundAndAtmosphere,
+        colorPaletteVisual: data.colorPaletteVisual || fallback.colorPaletteVisual,
+        typographyAndHighlight: data.typographyAndHighlight || fallback.typographyAndHighlight,
+        heroVisualScene: data.heroVisualScene || fallback.heroVisualScene,
+        composition: data.composition || fallback.composition,
+      });
+    }
+  } catch (err) {
+    console.warn(`[cover] Diretor de Arte fallback acionado: ${err.message}`);
+  }
+
+  return fallback;
+}
+
+function buildCoverImagePrompt({
+  title,
+  lines,
+  highlightIndex,
+  visualConcept,
+  designMarkdown,
+  language = 'pt',
+  artBrief,
+}) {
+  const isEnglish = String(language).toLowerCase() === 'en';
+  const headlineLines = (Array.isArray(lines) && lines.length > 0 ? lines : [title || 'EDITORIAL'])
+    .map((l) => String(l || '').toUpperCase().trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  const safeHighlightIdx =
+    Number.isInteger(highlightIndex) && highlightIndex >= 0 && highlightIndex < headlineLines.length
+      ? highlightIndex
+      : Math.min(1, headlineLines.length - 1);
+  const highlightedLine = headlineLines[safeHighlightIdx] || headlineLines[0];
+
+  const resolvedBrief = sanitizeArtBriefForImageModel(
+    artBrief ||
+      buildFallbackArtBrief({
+        title,
+        visualConcept,
+        designMarkdown,
+        lines: headlineLines,
+        highlightIndex: safeHighlightIdx,
+      }),
+  );
 
   const languageRule = isEnglish
-    ? 'INGLÊS (English, ortografia 100% correta, sem erros tipográficos)'
-    : 'PORTUGUÊS DO BRASIL (100% correto com todos os acentos e cedilhas: Á, É, Í, Ó, Ú, Ã, Õ, Ç, Ê, Ô)';
+    ? 'INGLÊS (ortografia 100% exata)'
+    : 'PORTUGUÊS DO BRASIL (100% exato com todos os acentos e cedilhas: Á, É, Í, Ó, Ú, Ã, Õ, Ç, Ê, Ô)';
 
-  const sceneDirection =
-    visualConcept && visualConcept.trim()
-      ? visualConcept.trim()
-      : `Metáfora visual editorial direta e concreta sobre "${title || theme}" (categoria ${category || 'Notícias'}), sem usar smartphone genérico.`;
+  return `Crie uma capa editorial widescreen 16:9 de altíssimo padrão de design, limpa, expressiva e com acabamento de estúdio.
 
-  return `Crie uma capa editorial de blog widescreen 16:9 autoral, vibrante e de altíssimo impacto visual para a agência Kobalto.
+ÚNICO TEXTO PERMITIDO EM TODA A IMAGEM (escreva EXATAMENTE as linhas abaixo em CAIXA ALTA, idioma ${languageRule}, tipografia display bold impecável e legível):
+${headlineLines.map((line, i) => `${i + 1}. "${line}"${i === safeHighlightIdx ? '  <-- [DESTAQUE VISUAL PRINCIPAL]' : ''}`).join('\n')}
 
-TEMA DO CONTEÚDO:
-- Título: ${title || headlineLines.join(' ')}
-- Categoria: ${category || 'Notícias'}
-- Tema editorial: ${theme || 'retail'}
+DIREÇÃO DE ARTE VISUAL:
+- Fundo e atmosfera: ${resolvedBrief.backgroundAndAtmosphere}
+- Paleta visual de cores: ${resolvedBrief.colorPaletteVisual}
+- Tipografia e destaque: ${resolvedBrief.typographyAndHighlight} (destaque especificamente a linha "${highlightedLine}")
+- Cena e elemento protagonista: ${resolvedBrief.heroVisualScene}
+- Composição: ${resolvedBrief.composition}
 
-TEXTO OBRIGATÓRIO NA CAPA (tipografia display bold em CAIXA ALTA, idioma ${languageRule}, exatamente como escrito abaixo, legível mesmo em miniatura):
-${headlineLines.map((line, i) => `Linha ${i + 1}${i === safeHighlightIdx ? ' [DESTAQUE VISUAL FORTE]' : ''}: "${line}"`).join('\n')}
-
-Destaque tipográfico: enfatize visualmente a linha "${highlightedLine}" usando o recurso de contraste mais natural do DESIGN.MD sorteado (faixa, bloco de cor, sublinhado, card ou destaque tipográfico).
-
-CENA E ELEMENTOS VISUAIS ESPECÍFICOS DESTE ARTIGO:
-- Cena principal: ${sceneDirection}
-- Construa uma composição editorial dinâmica, expressiva e própria deste assunto (pôster tipográfico ousado, composição assimétrica, colagem editorial, elementos 2.5D/vetoriais ou superfícies/cards fiéis ao DESIGN.MD).
-- NÃO repita o layout engessado de fundo preto com celular flutuando à direita se a pauta não for sobre um app de celular e o DESIGN.MD não pedir fundo escuro.
-
-DIRETRIZES DO DESIGN.MD SORTEADO (SIGA RIGOROSAMENTE FUNDO, CORES, SUPERFÍCIES E ATMOSFERA):
-${summary}
-
-REGRAS CRÍTICAS DE QUALIDADE:
-- Respeite fielmente a cor de fundo predominante e a personalidade visual do DESIGN.MD sorteado (se o DESIGN.MD for claro/branco/azul/amarelo/colorido, o fundo DEVE ser claro/branco/azul/amarelo/colorido — NÃO force fundo preto).
-- NÃO invente, traduza nem altere nenhuma palavra da headline; escreva exatamente as linhas fornecidas acima.
-- NÃO coloque marcas d'água, assinaturas, logos aleatórios ou fotos genéricas de pessoas em escritório/aperto de mão.
-- Composição limpa, margens respirando bem e contraste impecável entre texto e fundo.`;
+CONTRATO RÍGIDO DE PUREZA VISUAL (OBRIGATÓRIO):
+- NÃO desenhe NENHUM outro texto fora das ${headlineLines.length} linha(s) listadas acima.
+- PROIBIDO adicionar barras de topo, logos, monogramas, marcas d'água, tags de categoria, badges, carimbos, assinaturas ou créditos.
+- PROIBIDO imprimir valores técnicos, códigos de cor, símbolos com números soltos, setas com números, moedas com valores, recibos ou rótulos decorativos ilegíveis.
+- PROIBIDO usar colagens genéricas de notas de dinheiro empilhadas, calculadoras, boletos de papel, sacolas de presente ou calendários.
+- Garanta contraste absoluto entre a manchete e o fundo, com margens limpas e respiro visual elegante.`;
 }
 
 async function generateCoverWithNanoBanana(params) {
@@ -267,7 +410,8 @@ async function generateCoverWithNanoBanana(params) {
     new Set([envModel, 'gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image'].filter(Boolean)),
   );
 
-  const prompt = buildCoverImagePrompt(params);
+  const artBrief = await buildArtDirectionBrief(params);
+  const prompt = buildCoverImagePrompt({ ...params, artBrief });
   const requestBody = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
@@ -449,6 +593,8 @@ module.exports = {
   renderCover,
   extractPalette,
   extractDesignTokens,
-  extractRelevantDesignSections,
   buildCoverImagePrompt,
+  sanitizeArtBriefForImageModel,
+  buildArtDirectionBrief,
+  buildFallbackArtBrief,
 };

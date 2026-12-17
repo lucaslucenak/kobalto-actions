@@ -1,7 +1,7 @@
 const THEMES = ['whatsapp', 'pix', 'instagram', 'google', 'ecommerce', 'ai', 'retail'];
 
 const SYSTEM_RULES = `
-Você é o redator sênior oficial do blog da agência Kobalto (blog.kobalto.co).
+Você é o redator sênior oficial do blog da agência Kobalto (kobalto.co/blog).
 PÚBLICO: donos de negócios, lojistas, e-commerces, clínicas, restaurantes, prestadores de serviço e diretores comerciais no Brasil. NUNCA escreva para outros profissionais de marketing ou agências.
 
 REGRAS EDITORIAIS E ANTI-IA (inegociáveis):
@@ -203,13 +203,13 @@ async function callGeminiJson(prompt, { temperature = 0.6, maxOutputTokens = 819
 function formatExistingPosts(existingPosts) {
   return (existingPosts || [])
     .filter((p) => p.slug)
-    .map((p) => `- ${p.title} | https://blog.kobalto.co/posts/${p.slug}`)
+    .map((p) => `- ${p.title} | https://kobalto.co/blog/posts/${p.slug}`)
     .join('\n');
 }
 
 async function selectTopTwoPautas(pautasText, existingPosts) {
   const prompt = `
-Você é o editor-chefe do blog da Kobalto (blog.kobalto.co).
+Você é o editor-chefe do blog da Kobalto (kobalto.co/blog).
 Leia o e-mail de pautas abaixo e selecione EXATAMENTE as 2 melhores pautas para empresários brasileiros que NÃO repitam temas dos artigos já publicados.
 
 POSTS JÁ PUBLICADOS (evite repetir tema):
@@ -289,7 +289,7 @@ ESPECIFICAÇÕES OBRIGATÓRIAS DO ARTIGO (SEO + AIO + GEO):
    - "coverHeadlineLines": 3 ou 4 linhas curtas em CAIXA ALTA (português correto com acentos, derivadas do título).
    - "coverHighlightIndex": índice base 0 da linha em destaque.
    - "coverTheme": exatamente um de: ${THEMES.join(', ')}.
-   - "coverVisualConcept": 1 frase curta e concreta descrevendo uma metáfora ou cena visual específica deste artigo (ex.: "relógio de ponto com etiqueta 5x2 e notas de R$ 100", "pilha de caixas de entrega com selos de desconto e lupa"). PROIBIDO sugerir smartphone com ícones flutuando se o artigo não for especificamente sobre um app de celular.
+   - "coverVisualConcept": 1 frase curta e refinada descrevendo uma metáfora visual editorial moderna, minimalista ou escultórica (ex.: "cofre geométrico translúcido com feixe de luz protegendo um cristal dourado", "escultura arquitetônica minimalista de prismas em equilíbrio sob luz de estúdio"). PROIBIDO sugerir pilhas de notas de dinheiro/Real, calculadoras, boletos/comprovantes de papel, sacolinhas de compra genéricas, calendários, gráficos com números ou smartphones genéricos.
 
 RESPONDA APENAS com 1 objeto JSON válido:
 {"title","slug","excerpt","category","tags":[...],"contentHtml","coverHeadlineLines":[...],"coverHighlightIndex":1,"coverTheme":"...","coverVisualConcept":"..."}
@@ -326,7 +326,7 @@ REESCREVA E ENRIQUEÇA o artigo preservando o tema, a linha editorial e os fatos
 - Tabela comparativa HTML (<table><thead>...<tbody>...) + lista prática (<ul>/<ol>).
 - Dados numéricos reais da pauta + 1 simulação financeira ilustrativa em R$.
 - <h2>Perguntas Frequentes (FAQ)</h2> com 4 perguntas em <h3> terminadas em ?.
-- Inclua também "coverVisualConcept": 1 frase concreta descrevendo uma cena/metáfora visual específica do tema (sem celular genérico se o tema não for app).
+- Inclua também "coverVisualConcept": 1 frase curta e refinada descrevendo uma metáfora visual editorial minimalista/escultórica (proibido notas de dinheiro empilhadas, calculadoras, boletos, sacolinhas genéricas, calendários ou smartphones genéricos).
 
 RESPONDA APENAS com 1 objeto JSON válido completo:
 {"title","slug","excerpt","category","tags":[...],"contentHtml","coverHeadlineLines":[...],"coverHighlightIndex":1,"coverTheme":"...","coverVisualConcept":"..."}
