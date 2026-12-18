@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   sanitizeArtBriefForImageModel,
   buildCoverImagePrompt,
+  buildTranslateCoverPrompt,
   buildFallbackArtBrief,
 } = require('./coverRenderer');
 
@@ -84,4 +85,33 @@ colors:
   assert.match(brief.colorPaletteVisual, /magenta/i);
   assert.match(brief.colorPaletteVisual, /azul/i);
   assert.doesNotMatch(JSON.stringify(brief), /#[0-9a-fA-F]{3,6}\b/);
+});
+
+test('buildCoverImagePrompt exige margem segura (safe area) e proíbe cubos abstratos', () => {
+  const prompt = buildCoverImagePrompt({
+    title: 'Nova taxa de 5% nas plataformas',
+    lines: ['NOVA TAXA DE 5%', 'NAS PLATAFORMAS'],
+    highlightIndex: 1,
+    visualConcept: 'etiqueta fiscal estilizada sobre uma vitrine digital limpa',
+    designMarkdown: '---\ncolors:\n  canvas: "#ffffff"\n  primary: "#0071e3"\n---',
+    language: 'pt',
+  });
+
+  assert.match(prompt, /MARGEM INTERNA SEGURA/i);
+  assert.match(prompt, /cubos, blocos ou prismas/i);
+  assert.match(prompt, /dobras de canto de página/i);
+});
+
+test('buildTranslateCoverPrompt preserva arte original e especifica exatamente o texto em inglês', () => {
+  const prompt = buildTranslateCoverPrompt({
+    lines: ['NEW DIGITAL TAX', 'WILL RAISE YOUR', 'AD UNIT COSTS'],
+    highlightIndex: 2,
+    language: 'en',
+  });
+
+  assert.ok(prompt.includes('"NEW DIGITAL TAX"'));
+  assert.ok(prompt.includes('"AD UNIT COSTS"'));
+  assert.match(prompt, /PRESERVE exatamente o mesmo fundo/i);
+  assert.match(prompt, /margem interna segura/i);
+  assert.match(prompt, /NÃO deixe nenhum resquício do texto antigo/i);
 });

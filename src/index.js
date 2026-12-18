@@ -77,6 +77,7 @@ async function main() {
         designName: design.name,
         designMarkdown: design.content,
         language: 'en',
+        sourceImagePath: cover.path,
       });
       console.log(`Capa EN gerada (${enCover.model || 'html'}): ${enCover.path}`);
 
