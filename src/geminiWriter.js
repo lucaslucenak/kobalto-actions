@@ -289,7 +289,7 @@ ESPECIFICAÇÕES OBRIGATÓRIAS DO ARTIGO (SEO + AIO + GEO):
    - "coverHeadlineLines": 3 ou 4 linhas curtas em CAIXA ALTA (português correto com acentos, derivadas do título).
    - "coverHighlightIndex": índice base 0 da linha em destaque.
    - "coverTheme": exatamente um de: ${THEMES.join(', ')}.
-   - "coverVisualConcept": 1 frase curta e refinada descrevendo uma metáfora visual editorial moderna, minimalista ou escultórica (ex.: "cofre geométrico translúcido com feixe de luz protegendo um cristal dourado", "escultura arquitetônica minimalista de prismas em equilíbrio sob luz de estúdio"). PROIBIDO sugerir pilhas de notas de dinheiro/Real, calculadoras, boletos/comprovantes de papel, sacolinhas de compra genéricas, calendários, gráficos com números ou smartphones genéricos.
+   - "coverVisualConcept": 1 frase curta descrevendo 1 objeto ou cena concreta e imediatamente reconhecível ligada diretamente ao assunto do artigo (ex.: "lupa minimalista sobre um card de busca patrocinada sem texto", "etiqueta de imposto estilizada sobre uma vitrine digital", "escudo de proteção ao lado de um carrinho de compras limpo"). PROIBIDO sugerir cubos/prismas abstratos genéricos, pilhas de notas de dinheiro/Real, calculadoras, boletos/comprovantes de papel, sacolinhas de compra genéricas, calendários, gráficos com números ou smartphones genéricos.
 
 RESPONDA APENAS com 1 objeto JSON válido:
 {"title","slug","excerpt","category","tags":[...],"contentHtml","coverHeadlineLines":[...],"coverHighlightIndex":1,"coverTheme":"...","coverVisualConcept":"..."}
@@ -326,7 +326,7 @@ REESCREVA E ENRIQUEÇA o artigo preservando o tema, a linha editorial e os fatos
 - Tabela comparativa HTML (<table><thead>...<tbody>...) + lista prática (<ul>/<ol>).
 - Dados numéricos reais da pauta + 1 simulação financeira ilustrativa em R$.
 - <h2>Perguntas Frequentes (FAQ)</h2> com 4 perguntas em <h3> terminadas em ?.
-- Inclua também "coverVisualConcept": 1 frase curta e refinada descrevendo uma metáfora visual editorial minimalista/escultórica (proibido notas de dinheiro empilhadas, calculadoras, boletos, sacolinhas genéricas, calendários ou smartphones genéricos).
+- Inclua também "coverVisualConcept": 1 frase curta descrevendo 1 objeto ou cena concreta e imediatamente reconhecível ligada ao tema do artigo, sem texto dentro do objeto (proibido cubos/prismas abstratos genéricos, notas de dinheiro empilhadas, calculadoras, boletos, sacolinhas genéricas, calendários ou smartphones genéricos).
 
 RESPONDA APENAS com 1 objeto JSON válido completo:
 {"title","slug","excerpt","category","tags":[...],"contentHtml","coverHeadlineLines":[...],"coverHighlightIndex":1,"coverTheme":"...","coverVisualConcept":"..."}

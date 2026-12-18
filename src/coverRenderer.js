@@ -249,14 +249,15 @@ function buildFallbackArtBrief({ title, visualConcept, designMarkdown, lines, hi
   const rawScene =
     visualConcept && visualConcept.trim()
       ? visualConcept.trim()
-      : `objeto escultórico editorial minimalista representando "${title || 'estratégia digital'}", integrado à atmosfera e iluminação do ambiente`;
+      : `objeto ou ícone editorial concreto e imediatamente reconhecível representando "${title || 'estratégia digital'}", integrado à atmosfera e iluminação do ambiente`;
 
   return sanitizeArtBriefForImageModel({
     backgroundAndAtmosphere: `Fundo predominante em ${bgName}${aestheticHint ? `, seguindo atmosfera: ${aestheticHint.slice(0, 220)}` : ', com iluminação de estúdio limpa e profundidade suave'}`,
     colorPaletteVisual: `Fundo em ${bgName}, cor de destaque principal em ${primaryName} e acento secundário em ${accentName}`,
     typographyAndHighlight: `Manchete principal em ${inkName}, ${fontsNote}; destacar fortemente apenas a linha "${highlighted}" usando barra sólida ou bloco em ${primaryName} com texto de alto contraste`,
-    heroVisualScene: `${rawScene}, renderizado no mesmo material, paleta e linguagem visual do estilo (proibido usar pilhas de notas de dinheiro, calculadoras, recibos, calendários, sacolas de presente ou gráficos com números)`,
-    composition: 'Layout assimétrico 16:9 com o título dominante ocupando o lado esquerdo em margem limpa e o elemento visual protagonista integrado à direita sem poluição de fundo',
+    heroVisualScene: `${rawScene}, renderizado com acabamento e paleta coerentes ao estilo visual (proibido usar cubos ou prismas abstratos genéricos sem relação com o tema, pilhas de notas de dinheiro, calculadoras, recibos, calendários, sacolas de presente ou gráficos com números)`,
+    composition:
+      'Layout assimétrico widescreen 16:9 com margem interna segura generosa em todas as quatro bordas. O bloco de título deve começar bem recuado da borda esquerda e caber confortavelmente na metade esquerda da arte, sem nenhuma letra cortada ou encostando nas laterais. O elemento visual protagonista fica equilibrado na metade direita com bordas limpas',
   });
 }
 
@@ -307,8 +308,9 @@ CONTEÚDO DA CAPA:
 
 REGRAS INEGOCIÁVEIS DE SAÍDA:
 1. PROIBIDO incluir códigos hexadecimais (#FFFFFF, #f6465d etc.), valores CSS (rgba, rgb, px, radius, border-radius, rem, blur), nomes técnicos (2.5D, tailwind, DESIGN.md) ou nomes de marcas/metadados externos. Converta TODAS as cores para descrições visuais ricas em palavras (ex.: "preto carvão fosco profundo", "amarelo ouro vibrante", "azul cobalto translúcido").
-2. PROIBIDO clichês baratos de banco de imagens: NÃO sugira notas de dinheiro/Real empilhadas, calculadoras, boletos, comprovantes de papel, sacolinhas de compra genéricas, calendários, setas com números falsos ou smartphones genéricos. Crie objetos escultóricos, materiais táteis, vidro/metal/luz, ou metáforas visuais elegantes totalmente integradas ao estilo do guia.
+2. OBJETOS TEMÁTICOS CONCRETOS (NADA DE CUBOS ABSTRATOS): proponha objetos, símbolos ou cenas concretas, imediatamente reconhecíveis e diretamente ligadas ao assunto do artigo (ex.: lupa estilizada sobre card de busca, etiqueta fiscal sobre vitrine digital, megafone editorial, escudo sobre carrinho de compras, balança de equilíbrio comercial), renderizados com o acabamento, luz e paleta do guia de estilo — sem texto ou números desenhados dentro dos objetos. PROIBIDO usar cubos, blocos ou prismas abstratos genéricos sem relação com o tema. PROIBIDO também notas de dinheiro/Real empilhadas, calculadoras, boletos, comprovantes de papel, sacolinhas de presente genéricas, calendários, setas com números falsos ou smartphones genéricos.
 3. NÃO invente cabeçalhos, logos, badges ou textos extras além da headline.
+4. MARGEM SEGURA OBRIGATÓRIA: em "composition", descreva o bloco de título bem recuado da borda esquerda e contido na metade esquerda, com amplo respiro em todas as quatro bordas para nunca cortar letras.
 
 RESPONDA APENAS com um objeto JSON válido com estas 5 chaves em texto visual corrido:
 {
@@ -344,6 +346,33 @@ RESPONDA APENAS com um objeto JSON válido com estas 5 chaves em texto visual co
   }
 
   return fallback;
+}
+
+function buildTranslateCoverPrompt({ lines, highlightIndex, language = 'en' }) {
+  const isEnglish = String(language).toLowerCase() === 'en';
+  const headlineLines = (Array.isArray(lines) && lines.length > 0 ? lines : ['EDITORIAL'])
+    .map((l) => String(l || '').toUpperCase().trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  const safeHighlightIdx =
+    Number.isInteger(highlightIndex) && highlightIndex >= 0 && highlightIndex < headlineLines.length
+      ? highlightIndex
+      : Math.min(1, headlineLines.length - 1);
+  const languageRule = isEnglish
+    ? 'INGLÊS (English, ortografia 100% exata)'
+    : 'PORTUGUÊS DO BRASIL (100% exato com todos os acentos e cedilhas)';
+
+  return `Esta é a capa editorial original. Edite-a APENAS para traduzir o texto da manchete para ${languageRule}, mantendo 100% fiel todo o restante da imagem.
+
+NOVO TEXTO EXATO PERMITIDO NA IMAGEM (substitua integralmente o texto anterior, mantendo o mesmo alinhamento, peso tipográfico e destaque visual):
+${headlineLines.map((line, i) => `${i + 1}. "${line}"${i === safeHighlightIdx ? '  <-- [MANTER DESTAQUE VISUAL PRINCIPAL]' : ''}`).join('\n')}
+
+REGRAS OBRIGATÓRIAS:
+- PRESERVE exatamente o mesmo fundo, paleta de cores, iluminação, elementos visuais/objetos da direita e estilo gráfico da imagem anexada.
+- NÃO altere, remova nem invente novos objetos ou cenários.
+- MANTENHA margem interna segura generosa em todas as quatro bordas: nenhuma letra pode encostar na borda esquerda ou ser cortada. Reduza levemente o tamanho da fonte se necessário para caber com folga na metade esquerda.
+- NÃO deixe nenhum resquício do texto antigo em português.
+- NÃO adicione logos, cabeçalhos, badges, marcas d'água, bordas decorativas ou dobras de canto de página.`;
 }
 
 function buildCoverImagePrompt({
@@ -393,10 +422,12 @@ DIREÇÃO DE ARTE VISUAL:
 - Cena e elemento protagonista: ${resolvedBrief.heroVisualScene}
 - Composição: ${resolvedBrief.composition}
 
-CONTRATO RÍGIDO DE PUREZA VISUAL (OBRIGATÓRIO):
+CONTRATO RÍGIDO DE PUREZA VISUAL E ENQUADRAMENTO (OBRIGATÓRIO):
+- MARGEM INTERNA SEGURA (SAFE AREA): deixe ampla folga vazia em todas as quatro bordas da imagem. A manchete deve começar bem recuada para dentro da borda esquerda e ficar totalmente contida na metade esquerda, sem nenhuma letra cortada ou próxima do limite lateral.
 - NÃO desenhe NENHUM outro texto fora das ${headlineLines.length} linha(s) listadas acima.
-- PROIBIDO adicionar barras de topo, logos, monogramas, marcas d'água, tags de categoria, badges, carimbos, assinaturas ou créditos.
+- PROIBIDO adicionar barras de topo, logos, monogramas, marcas d'água, tags de categoria, badges, carimbos, assinaturas, créditos ou dobras de canto de página.
 - PROIBIDO imprimir valores técnicos, códigos de cor, símbolos com números soltos, setas com números, moedas com valores, recibos ou rótulos decorativos ilegíveis.
+- PROIBIDO usar cubos, blocos ou prismas cinzas abstratos sem relação direta com o assunto do artigo.
 - PROIBIDO usar colagens genéricas de notas de dinheiro empilhadas, calculadoras, boletos de papel, sacolas de presente ou calendários.
 - Garanta contraste absoluto entre a manchete e o fundo, com margens limpas e respiro visual elegante.`;
 }
@@ -410,10 +441,28 @@ async function generateCoverWithNanoBanana(params) {
     new Set([envModel, 'gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image'].filter(Boolean)),
   );
 
-  const artBrief = await buildArtDirectionBrief(params);
-  const prompt = buildCoverImagePrompt({ ...params, artBrief });
+  let requestParts;
+  if (params.sourceImagePath && fs.existsSync(params.sourceImagePath)) {
+    const ext = path.extname(params.sourceImagePath).toLowerCase();
+    const sourceMime =
+      ext === '.jpg' || ext === '.jpeg'
+        ? 'image/jpeg'
+        : ext === '.webp'
+          ? 'image/webp'
+          : 'image/png';
+    const sourceBase64 = fs.readFileSync(params.sourceImagePath).toString('base64');
+    requestParts = [
+      { inlineData: { mimeType: sourceMime, data: sourceBase64 } },
+      { text: buildTranslateCoverPrompt(params) },
+    ];
+  } else {
+    const artBrief = await buildArtDirectionBrief(params);
+    const prompt = buildCoverImagePrompt({ ...params, artBrief });
+    requestParts = [{ text: prompt }];
+  }
+
   const requestBody = {
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    contents: [{ role: 'user', parts: requestParts }],
     generationConfig: {
       responseModalities: ['TEXT', 'IMAGE'],
       imageConfig: {
@@ -594,6 +643,7 @@ module.exports = {
   extractPalette,
   extractDesignTokens,
   buildCoverImagePrompt,
+  buildTranslateCoverPrompt,
   sanitizeArtBriefForImageModel,
   buildArtDirectionBrief,
   buildFallbackArtBrief,
