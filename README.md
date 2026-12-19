@@ -1,6 +1,6 @@
 # kobalto-actions
 
-Automação diária (GitHub Actions) que publica **2 artigos no Blog Kobalto** (`https://kobalto.co/blog`) todo dia às **12:10 (Brasília)** (`cron: '10 15 * * *'`), mesmo com o computador desligado.
+Automação diária (GitHub Actions) que publica **2 artigos no Blog Kobalto** (`https://kobalto.co/blog`) todo dia às **12:15 (Brasília)** via disparo pontual do Cloudflare Worker `kobalto-daily-blog-trigger` (`cron: '15 15 * * *'` UTC), mesmo com o computador desligado.
 
 ## Como funciona
 
