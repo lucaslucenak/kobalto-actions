@@ -1,9 +1,7 @@
 name: Daily Blog Posts (Kobalto)
 
 on:
-  schedule:
-    # 15:10 UTC = 12:10 America/Sao_Paulo
-    - cron: '10 15 * * *'
+  # Agendamento diário às 12:15 BRT (15 15 * * * UTC) disparado via Cloudflare Worker (kobalto-daily-blog-trigger)
   workflow_dispatch:
     inputs:
       dry_run:
