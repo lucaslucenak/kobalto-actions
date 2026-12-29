@@ -438,7 +438,7 @@ async function generateCoverWithNanoBanana(params) {
 
   const envModel = (process.env.GEMINI_IMAGE_MODEL || '').trim();
   const models = Array.from(
-    new Set([envModel, 'gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image'].filter(Boolean)),
+    new Set([envModel, 'gemini-3-pro-image-preview', 'gemini-3.1-flash-image-preview', 'gemini-3.1-flash-image'].filter(Boolean)),
   );
 
   let requestParts;
@@ -523,7 +523,7 @@ async function generateCoverWithNanoBanana(params) {
 
   if (sawBillingError) {
     throw new Error(
-      `${lastError.message} — Dica: os modelos Nano Banana (gemini-3.1-flash-lite-image) exigem conta de faturamento (Billing) ativa no Google AI Studio (~US$ 0,033 por imagem).`,
+      `${lastError.message} — Dica: os modelos Nano Banana (gemini-3-pro-image-preview) exigem conta de faturamento (Billing) ativa no Google AI Studio (~US$ 0,134 por imagem em 1K/2K).`,
     );
   }
   throw lastError;

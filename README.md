@@ -10,7 +10,7 @@ Automação diária (GitHub Actions) que publica **2 artigos no Blog Kobalto** (
 4. **`src/coverRenderer.js` (Pipeline em 2 Etapas + Sanitizador):**
    - **Etapa 1 — Diretor de Arte (`buildArtDirectionBrief`):** LLM de texto lê o `DESIGN.MD` completo e traduz cores, materiais e atmosfera para linguagem puramente visual (com fallback determinístico `buildFallbackArtBrief` caso falhe).
    - **Sanitizador (`sanitizeArtBriefForImageModel`):** bloqueia vazamento de `#HEX`, `rgba(...)`, `px`, `radius`, `2.5D`, `DESIGN.md` e metadados antes da geração de imagem.
-   - **Etapa 2 — Imagem (`gemini-3.1-flash-lite-image` padrão, fallback `gemini-3.1-flash-image`):** gera a capa 16:9 sob contrato fechado permitindo exclusivamente as linhas da headline.
+   - **Etapa 2 — Imagem (`gemini-3-pro-image-preview` padrão — Nano Banana Pro, fallback `gemini-3.1-flash-image-preview` / `gemini-3.1-flash-image`):** gera a capa 16:9 sob contrato fechado permitindo exclusivamente as linhas da headline.
 5. **`ffmpeg` + Publicação:** Converte para **WebP 1200×675 sem metadados** (`-map_metadata -1`), envia ao Storage do Blog e publica os 2 posts (`status: "published"`), com URLs canônicas em `https://kobalto.co/blog/posts/...`.
 6. **`src/linkedinWriter.js` & `src/linkedinMailer.js`:** Gera o **Kit LinkedIn diário (PT + EN)**, renderiza a capa em inglês no mesmo `DESIGN.MD` e envia por Gmail.
 
@@ -18,7 +18,7 @@ Automação diária (GitHub Actions) que publica **2 artigos no Blog Kobalto** (
 
 | Secret | O que é |
 | :--- | :--- |
-| `GEMINI_API_KEY` | Chave do Google AI Studio (com faturamento ativo para gerar capas, ~US$ 0,034/capa no `flash-lite-image`) |
+| `GEMINI_API_KEY` | Chave do Google AI Studio (com faturamento ativo para gerar capas, ~US$ 0,134/capa no `gemini-3-pro-image-preview`) |
 | `GMAIL_USER` | E-mail remetente/leitor de pautas |
 | `GMAIL_APP_PASSWORD` | Senha de App do Google (16 letras, sem espaços) |
 | `FIREBASE_BLOG_SERVICE_ACCOUNT` | JSON da Service Account do projeto Firebase Blog (`kobalto-blog`) |
